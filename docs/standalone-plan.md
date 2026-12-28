@@ -1,7 +1,7 @@
 # Plan standalone: Synbai fără dependență de ONLYOFFICE / Acrobat
 
 Data: 2026-12-28
-Stare: propunere (nu este încă implementat)
+Stare: în implementare — pasul 1 (EngineRegistry + fereastra „Motoare") este gata; pașii 2–6 rămân de făcut
 
 ## Context
 
@@ -71,9 +71,13 @@ assets\dictionaries\...
 
 ## Pași de implementare (ordine sugerată)
 
-1. `EngineRegistry` + fereastra de setări „Motoare" (alegere motor/executabil
+1. ✅ `EngineRegistry` + fereastra de setări „Motoare" (alegere motor/executabil
    per tip de fișier, cu persistare); `MainForm.Launch` devine
    `EngineRegistry.Open(file, kind)` în loc de apeluri directe.
+   - Implementat: `src/EngineRegistry.cs` (prioritate: override utilizator →
+     motor bundled `engines\` → aplicație instalată via `AppResolver`),
+     `src/EnginesForm.cs` (combo per tip, reset, cale settings.json),
+     structura `engines\{office,pdf,ocr}\` + suport în `.iss`/`build-release.ps1`.
 2. PDF preview standalone (pdf.js/Pdfium) — cel mai vizibil câștig.
 3. TXT/CSV/RTF editor standalone.
 4. Semnare PDF cu certificat din store (PAdES de bază).

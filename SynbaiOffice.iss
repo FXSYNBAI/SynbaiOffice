@@ -19,6 +19,8 @@ Source: "assets\dictionaries\*"; DestDir: "{app}\assets\dictionaries"; Flags: ig
 Source: "assets\SpeechToText.ps1"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "assets\logo\*"; DestDir: "{app}\assets\logo"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "assets\stickers\*"; DestDir: "{app}\assets\stickers"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Motoare bundled (pdf.js/Tesseract etc.) — opționale, ignoră lipsa
+Source: "engines\*"; DestDir: "{app}\engines"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Icons]
 Name: "{group}\Synbai Office"; Filename: "{app}\SynbaiOffice.exe"

@@ -55,6 +55,7 @@ public sealed class MainForm : Form
         var convert = MakeButton("Export / Convert"); convert.Click += (_, _) => ExportWithOffice(); actions.Controls.Add(convert);
         var language = MakeButton("Language Studio"); language.Click += (_, _) => new LanguageStudioForm().Show(this); actions.Controls.Add(language);
         var ai = MakeButton("Synbai Office AI"); ai.Click += (_, _) => new OfficeAiForm().Show(this); actions.Controls.Add(ai);
+        var engines = MakeButton("Motoare"); engines.Click += (_, _) => new EnginesForm().ShowDialog(this); actions.Controls.Add(engines);
         root.Controls.Add(actions, 0, 3);
 
         var signing = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
@@ -85,13 +86,20 @@ public sealed class MainForm : Form
 
     private string? SelectedFile() => File.Exists(_fileBox.Text) ? _fileBox.Text : null;
 
-    private void OpenOffice() => Launch(AppResolver.OfficeEditorPath);
-    private void OpenPdf() => Launch(AppResolver.AcrobatPath);
+    private void OpenOffice() => OpenEngine(EngineRegistry.KindOffice);
+    private void OpenPdf() => OpenEngine(EngineRegistry.KindPdf);
+
+    private void OpenEngine(string kind)
+    {
+        if (EngineRegistry.Open(SelectedFile(), kind)) _status.Text = $"Motorul „{kind}” a pornit. Exportul se face din meniul motorului.";
+        else ShowEngineError();
+    }
 
     private void ExportWithOffice()
     {
         var file = SelectedFile(); if (file is null) { _status.Text = "Selectează mai întâi un document."; return; }
-        if (Launch(AppResolver.OfficeEditorPath, file)) _status.Text = "Documentul a fost deschis în editorul de birou; exportul se face din meniul Export.";
+        if (EngineRegistry.Open(file, EngineRegistry.KindOffice)) _status.Text = "Documentul a fost deschis în editorul de birou; exportul se face din meniul Export.";
+        else ShowEngineError();
     }
 
     private void SignWithAcrobat()
@@ -99,7 +107,16 @@ public sealed class MainForm : Form
         var file = SelectedFile(); if (file is null) { _status.Text = "Selectează PDF-ul pe care vrei să-l semnezi."; return; }
         if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { _status.Text = "Semnarea digitală este disponibilă pentru PDF."; return; }
         var cert = _certificateBox.SelectedItem?.ToString() ?? "niciun certificat selectat";
-        if (Launch(AppResolver.AcrobatPath, file)) _status.Text = $"PDF deschis în Acrobat pentru semnare. Certificat ales: {cert}";
+        if (EngineRegistry.Open(file, EngineRegistry.KindPdf)) _status.Text = $"PDF deschis în motorul PDF pentru semnare. Certificat ales: {cert}";
+        else ShowEngineError();
+    }
+
+    private void ShowEngineError()
+    {
+        var detail = string.IsNullOrWhiteSpace(EngineRegistry.LastError)
+            ? "Nu s-a găsit niciun motor disponibil."
+            : EngineRegistry.LastError;
+        MessageBox.Show(detail + "\n\nPoți configura motoarele în fereastra „Motoare”.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     private void LoadCertificates()
@@ -107,25 +124,6 @@ public sealed class MainForm : Form
         using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser); store.Open(OpenFlags.ReadOnly);
         foreach (var cert in store.Certificates.Cast<X509Certificate2>().Where(c => c.HasPrivateKey && DateTime.Now >= c.NotBefore && DateTime.Now <= c.NotAfter).OrderBy(c => c.Subject)) { _certificates.Add(cert); _certificateBox.Items.Add($"{cert.GetNameInfo(X509NameType.SimpleName, false)} · {cert.NotAfter:yyyy-MM-dd}"); }
         if (_certificateBox.Items.Count > 0) _certificateBox.SelectedIndex = 0; else _certificateBox.Items.Add("Nu există certificat cu cheie privată validă");
-    }
-
-    private static bool Launch(string? executable, string? argument = null)
-    {
-        if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
-        {
-            MessageBox.Show("Aplicația nu este instalată sau nu a putut fi găsită.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return false;
-        }
-        try
-        {
-            Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true, Arguments = argument is null ? "" : $"\"{argument}\"" });
-            return true;
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show("Aplicația nu a putut fi pornită:\n" + ex.Message, "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            return false;
-        }
     }
 
     /// <summary>Emailul PayPal implicit pentru donații; poate fi suprascris prin donation.txt de lângă exe.</summary>

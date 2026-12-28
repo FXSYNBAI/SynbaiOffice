@@ -55,6 +55,16 @@ if (Test-Path "assets\SpeechToText.ps1") {
     Copy-Item "assets\SpeechToText.ps1" (Join-Path $staging "assets\SpeechToText.ps1")
 }
 
+# Motoare bundled (office|pdf|ocr) — doar dacă există binare în ele
+if (Test-Path "engines") {
+    foreach ($kind in @("office", "pdf", "ocr")) {
+        $src = Join-Path $root "engines\$kind"
+        if (Test-Path $src) {
+            Copy-Item $src (Join-Path $staging "engines\$kind") -Recurse -Force
+        }
+    }
+}
+
 $dictCount = (Get-ChildItem (Join-Path $staging "assets\dictionaries") -Directory).Count
 Write-Host "    Dicționare incluse: $dictCount"
 

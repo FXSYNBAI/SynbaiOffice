@@ -7,6 +7,11 @@ dist/*.zip
 dist/*.exe
 dist/*.sha256
 
+# Motoare bundled (binare ignorate; păstrăm structura de foldere)
+engines/**
+!engines/**/
+!engines/**/.gitkeep
+
 # User data
 logs/
 *.user
