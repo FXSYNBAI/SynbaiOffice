@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+publish/
+build/
+dist/*.zip
+dist/*.exe
+dist/*.sha256
+
+# User data
+logs/
+*.user
+
+# IDE
+.vs/
+*.suo
+
+# OS
+Thumbs.db

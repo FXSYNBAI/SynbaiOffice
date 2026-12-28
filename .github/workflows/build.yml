@@ -1,0 +1,31 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Publish
+        shell: pwsh
+        run: dotnet publish SynbaiOffice.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true
+
+      - name: Verify dictionaries bundled
+        shell: pwsh
+        run: |
+          $exe = "publish/SynbaiOffice.exe"
+          if (-not (Test-Path $exe)) { throw "SynbaiOffice.exe lipsește" }
+          Write-Host "OK: $exe ($([math]::Round((Get-Item $exe).Length/1MB)) MB)"

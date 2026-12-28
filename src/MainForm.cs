@@ -1,0 +1,150 @@
+using System.Diagnostics;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+namespace Synbai.Office;
+
+/// <summary>Unified launcher for the installed office and PDF tools.</summary>
+public sealed class MainForm : Form
+{
+    private readonly TextBox _fileBox = new() { Dock = DockStyle.Fill };
+    private readonly ComboBox _certificateBox = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
+    private readonly NumericUpDown _donation = new() { Minimum = 5, Maximum = 10000, Value = 5, DecimalPlaces = 2, Dock = DockStyle.Fill };
+    private readonly Label _status = new() { AutoSize = true, ForeColor = Color.FromArgb(190, 210, 230) };
+    private readonly List<X509Certificate2> _certificates = [];
+
+    public MainForm()
+    {
+        Text = "Synbai Office";
+        Width = 980;
+        Height = 680;
+        MinimumSize = new Size(820, 560);
+        BackColor = Color.FromArgb(12, 22, 38);
+        ForeColor = Color.White;
+        Font = new Font("Segoe UI", 10F);
+        BuildUi();
+        LoadCertificates();
+    }
+
+    private void BuildUi()
+    {
+        var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(28), ColumnCount = 1, RowCount = 7 };
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 72));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 92));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 116));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
+        Controls.Add(root);
+
+        var title = new Label { Text = "Synbai Office", Font = new Font("Segoe UI", 28F, FontStyle.Bold), Dock = DockStyle.Fill, ForeColor = Color.FromArgb(100, 220, 255) };
+        root.Controls.Add(title, 0, 0);
+        root.Controls.Add(new Label { Text = "Office hub pentru documente, PDF și semnare digitală", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(205, 220, 235) }, 0, 1);
+
+        var filePanel = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3 };
+        filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140)); filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); filePanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 110));
+        filePanel.Controls.Add(new Label { Text = "Document", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        filePanel.Controls.Add(_fileBox, 1, 0);
+        var browse = MakeButton("Browse…"); browse.Click += (_, _) => BrowseFile(); filePanel.Controls.Add(browse, 2, 0);
+        root.Controls.Add(filePanel, 0, 2);
+
+        var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
+        var office = MakeButton("Open in ONLYOFFICE"); office.Click += (_, _) => OpenOffice(); actions.Controls.Add(office);
+        var pdf = MakeButton("Open PDF in Acrobat"); pdf.Click += (_, _) => OpenPdf(); actions.Controls.Add(pdf);
+        var convert = MakeButton("Export / Convert"); convert.Click += (_, _) => ExportWithOffice(); actions.Controls.Add(convert);
+        var language = MakeButton("Language Studio"); language.Click += (_, _) => new LanguageStudioForm().Show(this); actions.Controls.Add(language);
+        var ai = MakeButton("Synbai Office AI"); ai.Click += (_, _) => new OfficeAiForm().Show(this); actions.Controls.Add(ai);
+        root.Controls.Add(actions, 0, 3);
+
+        var signing = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
+        signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+        signing.Controls.Add(new Label { Text = "Certificat", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+        signing.Controls.Add(_certificateBox, 1, 0);
+        var sign = MakeButton("Semnează cu Acrobat"); sign.Click += (_, _) => SignWithAcrobat(); signing.Controls.Add(sign, 2, 0);
+        var certmgr = MakeButton("Certificate Windows"); certmgr.Click += (_, _) => Process.Start(new ProcessStartInfo("certmgr.msc") { UseShellExecute = true }); signing.Controls.Add(certmgr, 2, 1);
+        signing.Controls.Add(new Label { Text = "Acrobat aplică semnătura PDF folosind certificatul selectat.", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(190, 210, 230) }, 0, 1); signing.SetColumnSpan(signing.GetControlFromPosition(0, 1)!, 2);
+        root.Controls.Add(signing, 0, 4);
+
+        var donate = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
+        donate.Controls.Add(new Label { Text = "Freeware • suport opțional", AutoSize = true, Padding = new Padding(0, 8, 12, 0) });
+        donate.Controls.Add(new Label { Text = "EUR", AutoSize = true, Padding = new Padding(0, 8, 4, 0) });
+        _donation.Width = 100; donate.Controls.Add(_donation);
+        var donateBtn = MakeButton("Donate"); donateBtn.Click += (_, _) => Donate(); donate.Controls.Add(donateBtn);
+        root.Controls.Add(donate, 0, 5);
+        root.Controls.Add(_status, 0, 6);
+    }
+
+    private static Button MakeButton(string text) => new() { Text = text, AutoSize = true, BackColor = Color.FromArgb(42, 86, 150), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(4) };
+
+    private void BrowseFile()
+    {
+        using var dialog = new OpenFileDialog { Filter = "Office/PDF|*.pdf;*.doc;*.docx;*.odt;*.xls;*.xlsx;*.ods;*.ppt;*.pptx;*.odp;*.rtf;*.txt;*.csv|All files|*.*" };
+        if (dialog.ShowDialog(this) == DialogResult.OK) _fileBox.Text = dialog.FileName;
+    }
+
+    private string? SelectedFile() => File.Exists(_fileBox.Text) ? _fileBox.Text : null;
+
+    private void OpenOffice() => Launch(AppResolver.OfficeEditorPath);
+    private void OpenPdf() => Launch(AppResolver.AcrobatPath);
+
+    private void ExportWithOffice()
+    {
+        var file = SelectedFile(); if (file is null) { _status.Text = "Selectează mai întâi un document."; return; }
+        if (Launch(AppResolver.OfficeEditorPath, file)) _status.Text = "Documentul a fost deschis în editorul de birou; exportul se face din meniul Export.";
+    }
+
+    private void SignWithAcrobat()
+    {
+        var file = SelectedFile(); if (file is null) { _status.Text = "Selectează PDF-ul pe care vrei să-l semnezi."; return; }
+        if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { _status.Text = "Semnarea digitală este disponibilă pentru PDF."; return; }
+        var cert = _certificateBox.SelectedItem?.ToString() ?? "niciun certificat selectat";
+        if (Launch(AppResolver.AcrobatPath, file)) _status.Text = $"PDF deschis în Acrobat pentru semnare. Certificat ales: {cert}";
+    }
+
+    private void LoadCertificates()
+    {
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser); store.Open(OpenFlags.ReadOnly);
+        foreach (var cert in store.Certificates.Cast<X509Certificate2>().Where(c => c.HasPrivateKey && DateTime.Now >= c.NotBefore && DateTime.Now <= c.NotAfter).OrderBy(c => c.Subject)) { _certificates.Add(cert); _certificateBox.Items.Add($"{cert.GetNameInfo(X509NameType.SimpleName, false)} · {cert.NotAfter:yyyy-MM-dd}"); }
+        if (_certificateBox.Items.Count > 0) _certificateBox.SelectedIndex = 0; else _certificateBox.Items.Add("Nu există certificat cu cheie privată validă");
+    }
+
+    private static bool Launch(string? executable, string? argument = null)
+    {
+        if (string.IsNullOrEmpty(executable) || !File.Exists(executable))
+        {
+            MessageBox.Show("Aplicația nu este instalată sau nu a putut fi găsită.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(executable) { UseShellExecute = true, Arguments = argument is null ? "" : $"\"{argument}\"" });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Aplicația nu a putut fi pornită:\n" + ex.Message, "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            return false;
+        }
+    }
+
+    /// <summary>Emailul PayPal implicit pentru donații; poate fi suprascris prin donation.txt de lângă exe.</summary>
+    private const string DefaultDonationAccount = "lupoaicadacica%40gmail.com";
+
+    private void Donate()
+    {
+        var account = DefaultDonationAccount;
+        try
+        {
+            var overrideFile = Path.Combine(AppContext.BaseDirectory, "donation.txt");
+            if (File.Exists(overrideFile))
+            {
+                var custom = File.ReadAllText(overrideFile).Trim();
+                if (!string.IsNullOrWhiteSpace(custom)) account = custom;
+            }
+        }
+        catch (Exception ex) { _status.Text = "Nu am putut citi donation.txt; folosesc contul implicit. " + ex.Message; }
+        var amount = _donation.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        Process.Start(new ProcessStartInfo($"https://www.paypal.com/donate/?business={account}&currency_code=EUR&amount={amount}") { UseShellExecute = true });
+    }
+}

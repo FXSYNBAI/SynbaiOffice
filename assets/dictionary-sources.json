@@ -1,0 +1,13 @@
+{
+  "hunspell": {
+    "name": "LibreOffice dictionaries",
+    "repository": "https://github.com/LibreOffice/dictionaries",
+    "license_note": "Each dictionary keeps its upstream license and attribution files."
+  },
+  "grammar": {
+    "name": "LanguageTool HTTP API",
+    "endpoint": "https://api.languagetool.org/v2/check",
+    "documentation": "https://languagetool.org/http-api/",
+    "privacy": "Text is sent to the configured endpoint only when the user requests a remote check."
+  }
+}
