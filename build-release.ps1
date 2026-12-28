@@ -32,7 +32,7 @@ if (-not $SkipBuild) {
     Write-Host "==> dotnet publish (Release, win-x64, single-file)" -ForegroundColor Cyan
     dotnet publish SynbaiOffice.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
-        -p:Version=$Version
+        -p:Version=$Version -p:PublishDir="$root\publish\"
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish a eșuat (cod $LASTEXITCODE)." }
 }
 
@@ -77,7 +77,8 @@ Write-Host "==> Gata: $zip" -ForegroundColor Green
 if ($WithInstaller) {
     $iscc = @(
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
-        "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+        "$env:ProgramFiles\Inno Setup 6\ISCC.exe",
+        "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($iscc) {
         Write-Host "==> Inno Setup: $iscc" -ForegroundColor Cyan
