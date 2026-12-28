@@ -1,7 +1,8 @@
 # Plan standalone: Synbai fără dependență de ONLYOFFICE / Acrobat
 
 Data: 2026-12-28
-Stare: în implementare — pasul 1 (EngineRegistry + fereastra „Motoare") este gata; pașii 2–6 rămân de făcut
+Stare: în implementare — pașii 1 (EngineRegistry + fereastra „Motoare") și 2
+(preview PDF standalone) sunt gata; pașii 3–6 rămân de făcut
 
 ## Context
 
@@ -78,7 +79,15 @@ assets\dictionaries\...
      motor bundled `engines\` → aplicație instalată via `AppResolver`),
      `src/EnginesForm.cs` (combo per tip, reset, cale settings.json),
      structura `engines\{office,pdf,ocr}\` + suport în `.iss`/`build-release.ps1`.
-2. PDF preview standalone (pdf.js/Pdfium) — cel mai vizibil câștig.
+2. ✅ PDF preview standalone (Pdfium) — vizualizator integrat `src/PdfViewerForm.cs`
+   bazat pe `PdfiumViewer` 2.13.0 (licență BSD-family), nativ `pdfium.dll`
+   împachetat în binar. Include: navigare pe pagini, zoom (moduri Potrivit
+   paginii / La lățime / La înălțime + +/−), temă dark, retry la parolă (3
+   încercări, dialog dedicat), mesaj prietenos în română pentru erori Pdfium,
+   fallback „Deschide în motor extern" (`EngineRegistry.KindPdf`).
+   `MainForm`: butonul „Deschide PDF" folosește vizualizatorul integrat pentru
+   fișiere `.pdf`; motorul extern rămâne fallback. Semnarea (`SignWithAcrobat`)
+   rămâne externă (pas 4).
 3. TXT/CSV/RTF editor standalone.
 4. Semnare PDF cu certificat din store (PAdES de bază).
 5. (Opțional) OCR Tesseract.

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
+using PdfiumViewer;
 
 namespace Synbai.Office;
 
@@ -51,7 +52,7 @@ public sealed class MainForm : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         var office = MakeButton("Open in ONLYOFFICE"); office.Click += (_, _) => OpenOffice(); actions.Controls.Add(office);
-        var pdf = MakeButton("Open PDF in Acrobat"); pdf.Click += (_, _) => OpenPdf(); actions.Controls.Add(pdf);
+        var pdf = MakeButton("Deschide PDF"); pdf.Click += (_, _) => OpenPdf(); actions.Controls.Add(pdf);
         var convert = MakeButton("Export / Convert"); convert.Click += (_, _) => ExportWithOffice(); actions.Controls.Add(convert);
         var language = MakeButton("Language Studio"); language.Click += (_, _) => new LanguageStudioForm().Show(this); actions.Controls.Add(language);
         var ai = MakeButton("Synbai Office AI"); ai.Click += (_, _) => new OfficeAiForm().Show(this); actions.Controls.Add(ai);
@@ -87,13 +88,45 @@ public sealed class MainForm : Form
     private string? SelectedFile() => File.Exists(_fileBox.Text) ? _fileBox.Text : null;
 
     private void OpenOffice() => OpenEngine(EngineRegistry.KindOffice);
-    private void OpenPdf() => OpenEngine(EngineRegistry.KindPdf);
+
+    private void OpenPdf()
+    {
+        var file = SelectedFile();
+        if (file is not null && file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                using var viewer = new PdfViewerForm(file);
+                viewer.ShowDialog(this);
+                _status.Text = $"PDF „{Path.GetFileName(file)}” a fost deschis în vizualizatorul integrat.";
+            }
+            catch (PdfException ex)
+            {
+                _status.Text = PdfViewerForm.FriendlyMessage(ex);
+            }
+            catch (Exception ex)
+            {
+                _status.Text = $"PDF-ul nu a putut fi deschis: {ex.Message}";
+            }
+            return;
+        }
+
+        // Fără PDF selectat (sau fișier de alt tip): motor extern ca fallback.
+        OpenEngine(EngineRegistry.KindPdf);
+    }
 
     private void OpenEngine(string kind)
     {
-        if (EngineRegistry.Open(SelectedFile(), kind)) _status.Text = $"Motorul „{kind}” a pornit. Exportul se face din meniul motorului.";
+        if (EngineRegistry.Open(SelectedFile(), kind)) _status.Text = $"„{KindLabel(kind)}” a pornit. Exportul se face din meniul motorului.";
         else ShowEngineError();
     }
+
+    private static string KindLabel(string kind) => kind switch
+    {
+        EngineRegistry.KindOffice => "Motorul de birou",
+        EngineRegistry.KindPdf => "Motorul PDF",
+        _ => kind,
+    };
 
     private void ExportWithOffice()
     {

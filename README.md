@@ -1,12 +1,14 @@
 # Synbai Office
 
-Synbai Office is a lightweight Windows hub for the installed Adobe Acrobat and ONLYOFFICE applications.
+Synbai Office is a lightweight Windows document hub. It opens PDFs with a built-in viewer and hands office documents, signing and other formats off to the installed engines — ONLYOFFICE, Adobe Acrobat or any engine bundled in the `engines\` folder.
 
 ## Included in the first release
 
 - smart file selection for PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODF, RTF, TXT and CSV;
+- built-in PDF viewer (Pdfium-based): page navigation, zoom, dark theme, password retry — no external PDF app required;
+- engine registry with a "Motoare" window: bundled engines in `engines\`, installed apps, or user overrides in `settings.json`;
 - open office documents in ONLYOFFICE;
-- open PDFs in Adobe Acrobat;
+- open PDFs with an external PDF engine (Acrobat or a bundled engine) — from the viewer's "Open in external engine" button and for the signing handoff;
 - export/convert handoff to ONLYOFFICE;
 - Windows certificate-store discovery for valid user certificates with private keys;
 - digital-signature workflow handoff to Acrobat;
