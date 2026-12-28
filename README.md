@@ -6,6 +6,7 @@ Synbai Office is a lightweight Windows document hub. It opens PDFs with a built-
 
 - smart file selection for PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODF, RTF, TXT and CSV;
 - built-in PDF viewer (Pdfium-based): page navigation, zoom, dark theme, password retry — no external PDF app required;
+- built-in TXT/CSV/RTF editor (dark theme): encoding and end-of-line detection, CSV table view with automatic delimiter detection, find & replace — edit plain-text files with no office engine installed;
 - engine registry with a "Motoare" window: bundled engines in `engines\`, installed apps, or user overrides in `settings.json`;
 - open office documents in ONLYOFFICE;
 - open PDFs with an external PDF engine (Acrobat or a bundled engine) — from the viewer's "Open in external engine" button and for the signing handoff;

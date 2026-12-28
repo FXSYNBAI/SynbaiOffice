@@ -52,6 +52,7 @@ public sealed class MainForm : Form
 
         var actions = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
         var office = MakeButton("Open in ONLYOFFICE"); office.Click += (_, _) => OpenOffice(); actions.Controls.Add(office);
+        var editor = MakeButton("Deschide în editor"); editor.Click += (_, _) => OpenTextEditor(); actions.Controls.Add(editor);
         var pdf = MakeButton("Deschide PDF"); pdf.Click += (_, _) => OpenPdf(); actions.Controls.Add(pdf);
         var convert = MakeButton("Export / Convert"); convert.Click += (_, _) => ExportWithOffice(); actions.Controls.Add(convert);
         var language = MakeButton("Language Studio"); language.Click += (_, _) => new LanguageStudioForm().Show(this); actions.Controls.Add(language);
@@ -88,6 +89,33 @@ public sealed class MainForm : Form
     private string? SelectedFile() => File.Exists(_fileBox.Text) ? _fileBox.Text : null;
 
     private void OpenOffice() => OpenEngine(EngineRegistry.KindOffice);
+
+    /// <summary>Deschide TXT/CSV/RTF în editorul integrat (fără motor extern).</summary>
+    private void OpenTextEditor()
+    {
+        var file = SelectedFile();
+        if (file is null) { _status.Text = "Selectează mai întâi un fișier text, CSV sau RTF."; return; }
+        var ext = Path.GetExtension(file);
+        if (!ext.Equals(".txt", StringComparison.OrdinalIgnoreCase) &&
+            !ext.Equals(".csv", StringComparison.OrdinalIgnoreCase) &&
+            !ext.Equals(".rtf", StringComparison.OrdinalIgnoreCase))
+        {
+            _status.Text = "Editorul integrat suportă doar fișiere .txt, .csv și .rtf.";
+            return;
+        }
+        try
+        {
+            using var editor = new TextEditorForm(file);
+            editor.ShowDialog(this);
+            _status.Text = editor.WasSaved
+                ? $"„{Path.GetFileName(file)}” a fost salvat din editor."
+                : $"„{Path.GetFileName(file)}” a fost deschis în editorul integrat.";
+        }
+        catch (Exception ex)
+        {
+            _status.Text = $"Fișierul nu a putut fi deschis în editor: {ex.Message}";
+        }
+    }
 
     private void OpenPdf()
     {

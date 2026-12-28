@@ -1,8 +1,9 @@
 # Plan standalone: Synbai fără dependență de ONLYOFFICE / Acrobat
 
 Data: 2026-12-28
-Stare: în implementare — pașii 1 (EngineRegistry + fereastra „Motoare") și 2
-(preview PDF standalone) sunt gata; pașii 3–6 rămân de făcut
+Stare: în implementare — pașii 1 (EngineRegistry + fereastra „Motoare"), 2
+(preview PDF standalone) și 3 (editor TXT/CSV/RTF standalone) sunt gata;
+pașii 4–6 rămân de făcut
 
 ## Context
 
@@ -88,7 +89,15 @@ assets\dictionaries\...
    `MainForm`: butonul „Deschide PDF" folosește vizualizatorul integrat pentru
    fișiere `.pdf`; motorul extern rămâne fallback. Semnarea (`SignWithAcrobat`)
    rămâne externă (pas 4).
-3. TXT/CSV/RTF editor standalone.
+3. ✅ TXT/CSV/RTF editor standalone — editor integrat `src/TextEditorForm.cs`
+   (varianta minimă din plan): TXT/CSV prin `TextBox` cu detectare de encoding
+   (BOM → UTF-8 strict → Windows-1250) și preservarea sfârșitului de linie;
+   RTF prin `RichTextBox` nativ. CSV afișabil și ca tabel (comutarea „Tabel"/
+   „Text") cu detectare automată a delimitatorului (`,` `;` tab), parser cu
+   quote-uri/escape, „Caută/Înlocuiește", salvare cu encoding/EOL original,
+   comutare la „Deschide în motor" (`EngineRegistry.KindOffice`). Fără motor
+   extern instalat; motorul extern rămâne opțional. `MainForm`: butonul
+   „Deschide în editor" pentru `.txt`/`.csv`/`.rtf`.
 4. Semnare PDF cu certificat din store (PAdES de bază).
 5. (Opțional) OCR Tesseract.
 6. (Opțional, mare) motor de editare office complet.

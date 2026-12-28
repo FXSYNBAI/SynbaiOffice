@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
@@ -11,6 +12,9 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        // Înregistrează providerul de encoding-uri (Windows-1250 etc.), altfel
+        // Encoding.GetEncoding(1250) aruncă pe .NET 10+.
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
         ApplicationConfiguration.Initialize();
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (_, e) => ReportFatal("UI", e.Exception);
@@ -29,7 +33,7 @@ internal static class Program
             "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 
-    private static void Log(string source, Exception ex)
+    internal static void Log(string source, Exception ex)
     {
         try
         {
