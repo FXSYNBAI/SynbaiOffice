@@ -1,9 +1,9 @@
 # Plan standalone: Synbai fără dependență de ONLYOFFICE / Acrobat
 
 Data: 2026-12-28
-Stare: în implementare — pașii 1 (EngineRegistry + fereastra „Motoare"), 2
-(preview PDF standalone) și 3 (editor TXT/CSV/RTF standalone) sunt gata;
-pașii 4–6 rămân de făcut
+Stare: pașii 1–4 sunt gata (EngineRegistry + „Motoare", preview PDF
+standalone, editor TXT/CSV/RTF, semnare PAdES în aplicație); pașii 5–6
+(OCR, motor office complet) rămân opționale
 
 ## Context
 
@@ -98,7 +98,15 @@ assets\dictionaries\...
    comutare la „Deschide în motor" (`EngineRegistry.KindOffice`). Fără motor
    extern instalat; motorul extern rămâne opțional. `MainForm`: butonul
    „Deschide în editor" pentru `.txt`/`.csv`/`.rtf`.
-4. Semnare PDF cu certificat din store (PAdES de bază).
+4. ✅ Semnare PDF cu certificat din store (PAdES de bază) — implementată complet:
+   `src/PdfSigner.cs` (actualizare incrementală, câmp de semnătură + widget vizibil pe ultima
+   pagină, bucla de convergență /ByteRange), `src/PdfCms.cs` (CMS/PKCS#7 detacat în DER,
+   RSA-SHA256 + SHA-256, fără hook-uri interne), `src/PdfParser.cs` (suport parser).
+   `MainForm`: butonul „Semnează în aplicație" + dublu-clic pe certificat; certificate din
+   store-ul Windows (My/CurrentUser, cu cheie privată locală), dialog suprascriere/copie
+   `_semnat.pdf`, erori prietenoase. „Semnează cu Acrobat" rămâne fallback.
+   Semnătura este PAdES-B-B (fără TSA); pentru PAdES-B-T se va adăuga un timestamp RFC 3161.
+   Detalii: `docs/audit-2026-12-29.md`.
 5. (Opțional) OCR Tesseract.
 6. (Opțional, mare) motor de editare office complet.
 
