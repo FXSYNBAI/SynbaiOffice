@@ -60,13 +60,16 @@ public sealed class MainForm : Form
         var engines = MakeButton("Motoare"); engines.Click += (_, _) => new EnginesForm().ShowDialog(this); actions.Controls.Add(engines);
         root.Controls.Add(actions, 0, 3);
 
-        var signing = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2 };
-        signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 180));
+        var signing = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2 };
+        signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 140)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 195)); signing.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 195));
         signing.Controls.Add(new Label { Text = "Certificat", Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
         signing.Controls.Add(_certificateBox, 1, 0);
-        var sign = MakeButton("Semnează cu Acrobat"); sign.Click += (_, _) => SignWithAcrobat(); signing.Controls.Add(sign, 2, 0);
-        var certmgr = MakeButton("Certificate Windows"); certmgr.Click += (_, _) => Process.Start(new ProcessStartInfo("certmgr.msc") { UseShellExecute = true }); signing.Controls.Add(certmgr, 2, 1);
-        signing.Controls.Add(new Label { Text = "Acrobat aplică semnătura PDF folosind certificatul selectat.", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(190, 210, 230) }, 0, 1); signing.SetColumnSpan(signing.GetControlFromPosition(0, 1)!, 2);
+        // Dublu-clic pe un certificat din listă pornește direct semnarea (fără să apesi butonul).
+        _certificateBox.MouseDoubleClick += (_, _) => SignInApp();
+        var signInApp = MakeButton("Semnează în aplicație"); signInApp.Click += (_, _) => SignInApp(); signing.Controls.Add(signInApp, 2, 0);
+        var sign = MakeButton("Semnează cu Acrobat"); sign.Click += (_, _) => SignWithAcrobat(); signing.Controls.Add(sign, 3, 0);
+        var certmgr = MakeButton("Certificate Windows"); certmgr.Click += (_, _) => Process.Start(new ProcessStartInfo("certmgr.msc") { UseShellExecute = true }); signing.Controls.Add(certmgr, 3, 1);
+        signing.Controls.Add(new Label { Text = "Dublu-clic pe un certificat din listă semnează direct (PAdES, fără Acrobat); „Semnează cu Acrobat” rămâne fallback.", Dock = DockStyle.Fill, ForeColor = Color.FromArgb(190, 210, 230) }, 0, 1); signing.SetColumnSpan(signing.GetControlFromPosition(0, 1)!, 3);
         root.Controls.Add(signing, 0, 4);
 
         var donate = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true };
@@ -161,6 +164,41 @@ public sealed class MainForm : Form
         var file = SelectedFile(); if (file is null) { _status.Text = "Selectează mai întâi un document."; return; }
         if (EngineRegistry.Open(file, EngineRegistry.KindOffice)) _status.Text = "Documentul a fost deschis în editorul de birou; exportul se face din meniul Export.";
         else ShowEngineError();
+    }
+
+    /// <summary>Semnează PDF-ul în aplicație: semnătură PAdES cu certificatul selectat,
+    /// fără Acrobat. Rezultatul poate suprascrie originalul sau să fie o copie nouă.</summary>
+    private void SignInApp()
+    {
+        var file = SelectedFile(); if (file is null) { _status.Text = "Selectează PDF-ul pe care vrei să-l semnezi."; return; }
+        if (!file.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)) { _status.Text = "Semnarea digitală este disponibilă pentru PDF."; return; }
+        int idx = _certificateBox.SelectedIndex;
+        if (idx < 0 || idx >= _certificates.Count) { _status.Text = "Selectează un certificat cu cheie privată validă."; return; }
+
+        var cert = _certificates[idx];
+        string signerName = cert.GetNameInfo(X509NameType.SimpleName, false);
+        if (string.IsNullOrWhiteSpace(signerName)) signerName = cert.Thumbprint;
+
+        try
+        {
+            byte[] data = File.ReadAllBytes(file);
+            byte[] signed = new PdfSigner(data, cert).Sign(signerName, "Semnat digital cu Synbai Office");
+
+            var answer = MessageBox.Show(this,
+                $"Semnătura a fost construită cu succes.\n\nVrei să scrii peste fișierul original „{Path.GetFileName(file)}”?\n\n„Da” – peste original\n„Nu” – copie nouă „{Path.GetFileNameWithoutExtension(file)}_semnat.pdf”\n„Anulează” – renunță",
+                "Synbai Office", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
+            if (answer == DialogResult.Cancel) { _status.Text = "Semnarea a fost anulată."; return; }
+
+            string target = answer == DialogResult.Yes
+                ? file
+                : Path.Combine(Path.GetDirectoryName(file) ?? ".", Path.GetFileNameWithoutExtension(file) + "_semnat.pdf");
+            File.WriteAllBytes(target, signed);
+            _status.Text = answer == DialogResult.Yes
+                ? $"„{Path.GetFileName(file)}” a fost semnat în aplicație (PAdES, certificat: {signerName})."
+                : $"Copie semnată salvată: „{Path.GetFileName(target)}” (PAdES, certificat: {signerName}).";
+        }
+        catch (PdfParseException ex) { _status.Text = ex.Message; }
+        catch (Exception ex) { _status.Text = $"PDF-ul nu a putut fi semnat: {ex.Message}"; }
     }
 
     private void SignWithAcrobat()

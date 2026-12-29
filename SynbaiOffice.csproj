@@ -17,6 +17,7 @@
     <PackageReference Include="PdfiumViewer" Version="2.13.0" />
     <PackageReference Include="PdfiumViewer.Native.x86_64.v8-xfa" Version="2018.4.8.256" />
     <PackageReference Include="PdfiumViewer.Native.x86.v8-xfa" Version="2018.4.8.256" />
-    <!-- System.Text.Encoding.CodePages e deja inclus în framework pe net10.0-windows (NU1510). -->
+    <!-- System.Security.Cryptography.Pkcs (CMS/PKCS#7) și System.Text.Encoding.CodePages sunt
+         deja incluse în framework pe net10.0-windows — nu necesită referință explicită. -->
   </ItemGroup>
 </Project>
