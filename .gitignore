@@ -3,9 +3,7 @@ bin/
 obj/
 publish/
 build/
-dist/*.zip
-dist/*.exe
-dist/*.sha256
+dist/
 
 # Motoare bundled (binare ignorate; păstrăm structura de foldere)
 engines/**

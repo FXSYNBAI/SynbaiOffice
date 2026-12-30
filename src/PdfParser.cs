@@ -219,6 +219,7 @@ public sealed class PdfParser
     public PdfDict Catalog { get; private set; } = new();
     public PdfRef RootRef { get; private set; }
     public PdfRef? AcroFormRef { get; private set; }
+    public PdfDict? DirectAcroForm { get; private set; }
     public long OldStartxrefOffset { get; private set; }
     public int MaxObjectNumber { get; private set; }
 
@@ -276,14 +277,19 @@ public sealed class PdfParser
     {
         long offset = FindLastStartxref();
         if (offset <= 0)
-            throw new PdfParseException("Nu s-a găsit startxref — PDF-ul pare corupt.");
+            throw new PdfParseException("Could not find startxref; the PDF may be corrupt.");
         OldStartxrefOffset = offset;
         PdfDict trailer = ParseSection(offset, overwrite: true);
         var root = trailer.GetRef("Root");
-        if (root is null) throw new PdfParseException("Trailerul nu conține /Root.");
+        if (root is null) throw new PdfParseException("The PDF trailer does not contain /Root.");
         RootRef = root.Value;
         Catalog = GetDictionary(root.Value.Number) ?? new PdfDict();
         AcroFormRef = Catalog.GetRef("AcroForm");
+        var acroFormRaw = Catalog.GetRaw("AcroForm")?.Trim();
+        if (AcroFormRef is null && acroFormRaw is { Length: >= 4 } &&
+            acroFormRaw.StartsWith("<<", StringComparison.Ordinal) &&
+            acroFormRaw.EndsWith(">>", StringComparison.Ordinal))
+            DirectAcroForm = PdfDict.FromText(acroFormRaw[2..^2]);
         foreach (var num in _entries.Keys)
             MaxObjectNumber = Math.Max(MaxObjectNumber, num);
     }
@@ -326,7 +332,7 @@ public sealed class PdfParser
     private PdfDict ParseSection(long offset, bool overwrite)
     {
         if (offset <= 0 || offset >= _data.Length)
-            throw new PdfParseException("Offset xref invalid.");
+            throw new PdfParseException("Invalid xref offset.");
         PdfDict trailer = AsciiAt((int)offset, 4) == "xref"
             ? ParseClassicSection(offset, overwrite)
             : ParseXrefStreamSection(offset, overwrite);
@@ -434,12 +440,12 @@ public sealed class PdfParser
     {
         var (dict, data) = ReadStreamObject(offset);
         if (data is null || data.Length == 0)
-            throw new PdfParseException("xref stream fără conținut.");
+            throw new PdfParseException("The xref stream has no content.");
         byte[] decoded = DecodeFlate(dict, data);
 
-        if (!dict.Contains("W")) throw new PdfParseException("xref stream fără /W.");
+        if (!dict.Contains("W")) throw new PdfParseException("The xref stream does not contain /W.");
         int[] w = ParseIntArray(dict.GetRaw("W")!);
-        if (w.Length != 3 || w[0] < 1) throw new PdfParseException("/W invalid în xref stream.");
+        if (w.Length != 3 || w[0] < 1) throw new PdfParseException("Invalid /W in the xref stream.");
 
         int[] index;
         if (dict.Contains("Index"))
@@ -494,10 +500,10 @@ public sealed class PdfParser
     {
         string text = AsciiAt((int)offset, _data.Length - (int)offset);
         int objPos = text.IndexOf("obj", StringComparison.Ordinal);
-        if (objPos < 0) throw new PdfParseException("Obiect PDF invalid la offsetul dat.");
+        if (objPos < 0) throw new PdfParseException("Invalid PDF object at the specified offset.");
         int bodyStart = SkipEol(text, objPos + 3);
         int lt = text.IndexOf("<<", bodyStart, StringComparison.Ordinal);
-        if (lt < 0) throw new PdfParseException("Obiect fără dicționar.");
+        if (lt < 0) throw new PdfParseException("The PDF object does not contain a dictionary.");
         int dictEnd = FindDictEnd(text, lt);
         var dict = PdfDict.FromText(text[(lt + 2)..(dictEnd - 2)]); // fără „>>”-ul de închidere
 
@@ -536,7 +542,7 @@ public sealed class PdfParser
         if (!dict.Contains("Filter")) return data; // nesuportat: date brute
         string filter = dict.GetRaw("Filter") ?? "";
         if (!filter.Contains("FlateDecode"))
-            throw new PdfParseException("Doar stream-uri FlateDecode sunt suportate pentru semnare.");
+            throw new PdfParseException("Only FlateDecode streams are supported for signing.");
         try
         {
             using var input = new MemoryStream(data, 2, data.Length - 2); // skip antet zlib
@@ -577,6 +583,21 @@ public sealed class PdfParser
 
     public PdfDict? GetDictionary(PdfRef r) => GetDictionary(r.Number);
 
+    /// <summary>Returns the raw value body of a non-stream indirect object.</summary>
+    public string? GetRawObject(PdfRef reference)
+    {
+        if (!_entries.TryGetValue(reference.Number, out var entry)) return null;
+        if (entry.Type == 2) return GetObjStmObjectText(reference.Number)?.Trim();
+        if (entry.Type != 1 || entry.Offset < 0 || entry.Offset >= _data.Length) return null;
+
+        var text = Encoding.Latin1.GetString(_data, (int)entry.Offset, _data.Length - (int)entry.Offset);
+        int bodyStart = text.IndexOf("obj", StringComparison.Ordinal);
+        if (bodyStart < 0) return null;
+        bodyStart += 3;
+        int bodyEnd = text.IndexOf("endobj", bodyStart, StringComparison.Ordinal);
+        return bodyEnd < 0 ? null : text[bodyStart..bodyEnd].Trim();
+    }
+
     /// <summary>Textul brut al unui obiect aflat într-un object stream (FlateDecode).</summary>
     private string? GetObjStmObjectText(int num)
     {
@@ -606,9 +627,9 @@ public sealed class PdfParser
     {
         if (_objStmData.TryGetValue(streamNum, out var cached)) return cached;
         if (!_entries.TryGetValue(streamNum, out var entry) || entry.Type != 1)
-            throw new PdfParseException($"Object stream-ul {streamNum} nu există în xref.");
+            throw new PdfParseException($"Object stream {streamNum} is missing from the xref table.");
         var (dict, data) = ReadStreamObject(entry.Offset);
-        if (data is null) throw new PdfParseException("Object stream fără conținut.");
+        if (data is null) throw new PdfParseException("The object stream has no content.");
         byte[] decoded = DecodeFlate(dict, data);
         _objStmData[streamNum] = decoded;
         return decoded;

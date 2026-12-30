@@ -4,8 +4,8 @@ namespace Synbai.Office;
 
 /// <summary>
 /// Vizualizator PDF integrat, bazat pe PdfiumViewer (Pdfium) — deschide PDF-uri
-/// fără niciun motor PDF extern instalat. Include navigare pe pagini, zoom,
-/// temă dark și retry la parole.
+/// without requiring an external PDF engine. Includes page navigation, zoom,
+/// a light workspace and password retry.
 /// </summary>
 public sealed class PdfViewerForm : Form
 {
@@ -17,7 +17,7 @@ public sealed class PdfViewerForm : Form
     {
         Dock = DockStyle.Fill,
         TextAlign = ContentAlignment.MiddleCenter,
-        ForeColor = Color.FromArgb(190, 210, 230),
+        ForeColor = UiTheme.Text,
         Font = new Font("Segoe UI", 9.5F)
     };
     private readonly ComboBox _zoomCombo = new()
@@ -26,11 +26,10 @@ public sealed class PdfViewerForm : Form
         DropDownStyle = ComboBoxStyle.DropDownList,
         Font = new Font("Segoe UI", 9.5F)
     };
-    private readonly Button _prevButton = MakeToolButton("◀ Anterioara");
-    private readonly Button _nextButton = MakeToolButton("Următoarea ▶");
+    private readonly Button _prevButton = MakeToolButton("◀ Previous");
+    private readonly Button _nextButton = MakeToolButton("Next ▶");
     private readonly Button _zoomOutButton = MakeToolButton("−");
     private readonly Button _zoomInButton = MakeToolButton("+");
-    private readonly Button _externalButton = MakeToolButton("Deschide în motor extern");
 
     private static readonly Font BodyFont = new("Segoe UI", 10F);
 
@@ -44,8 +43,8 @@ public sealed class PdfViewerForm : Form
         Height = 740;
         MinimumSize = new Size(720, 480);
         StartPosition = FormStartPosition.CenterParent;
-        BackColor = Color.FromArgb(12, 22, 38);
-        ForeColor = Color.White;
+        BackColor = UiTheme.Canvas;
+        ForeColor = UiTheme.Text;
         Font = BodyFont;
 
         BuildUi();
@@ -53,7 +52,7 @@ public sealed class PdfViewerForm : Form
         _renderer.Load(_document);
         _renderer.ZoomMin = 0.2;
         _renderer.ZoomMax = 5;
-        _zoomCombo.SelectedIndex = 0; // aplică modul „Potrivit paginii” prin handler
+        _zoomCombo.SelectedIndex = 0; // applies the fit-page mode through the handler
         UpdateNavigation();
     }
 
@@ -71,10 +70,10 @@ public sealed class PdfViewerForm : Form
             {
                 lastPasswordError = ex;
                 password = AskPassword();
-                if (password is null) throw; // utilizatorul a anulat — păstrez eroarea originală
+                if (password is null) throw;
             }
         }
-        MessageBox.Show("Parola a fost introdusă greșit de trei ori.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        MessageBox.Show("The password was entered incorrectly three times.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         throw lastPasswordError!;
     }
 
@@ -87,7 +86,7 @@ public sealed class PdfViewerForm : Form
     private void BuildUi()
     {
         _renderer.Dock = DockStyle.Fill;
-        _renderer.BackColor = Color.FromArgb(12, 22, 38);
+        _renderer.BackColor = Color.FromArgb(232, 235, 240);
         _renderer.DisplayRectangleChanged += (_, _) => UpdateNavigation();
         Controls.Add(_renderer);
 
@@ -95,18 +94,17 @@ public sealed class PdfViewerForm : Form
         {
             Dock = DockStyle.Top,
             Height = 48,
-            BackColor = Color.FromArgb(16, 26, 44),
+            BackColor = UiTheme.Surface,
             Padding = new Padding(8, 7, 8, 7),
-            ColumnCount = 7,
+            ColumnCount = 6,
             RowCount = 1
         };
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104)); // ◀ Anterioara
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112)); // Următoarea ▶
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 158)); // combo zoom
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104)); // previous
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 112)); // next
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 158)); // zoom selector
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));  // −
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 34));  // +
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // pagina curentă
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 192)); // motor extern
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));  // current page
         Controls.Add(toolbar);
 
         toolbar.Controls.Add(_prevButton, 0, 0);
@@ -115,15 +113,13 @@ public sealed class PdfViewerForm : Form
         toolbar.Controls.Add(_zoomOutButton, 3, 0);
         toolbar.Controls.Add(_zoomInButton, 4, 0);
         toolbar.Controls.Add(_pageLabel, 5, 0);
-        toolbar.Controls.Add(_externalButton, 6, 0);
 
         _prevButton.Click += (_, _) => GoToPage(_renderer.Page - 1);
         _nextButton.Click += (_, _) => GoToPage(_renderer.Page + 1);
         _zoomOutButton.Click += (_, _) => _renderer.ZoomOut();
         _zoomInButton.Click += (_, _) => _renderer.ZoomIn();
-        _externalButton.Click += OpenExternal;
 
-        _zoomCombo.Items.AddRange(new object[] { "Potrivit paginii", "La lățime", "La înălțime" });
+        _zoomCombo.Items.AddRange(new object[] { "Fit page", "Fit width", "Fit height" });
         _zoomCombo.SelectedIndexChanged += ZoomModeChanged;
     }
 
@@ -142,53 +138,37 @@ public sealed class PdfViewerForm : Form
             2 => PdfViewerZoomMode.FitHeight,
             _ => PdfViewerZoomMode.FitBest,
         };
-        _renderer.Zoom = 1; // la schimbarea modulului se reia de la scalarea „potrivit”, fără zoom manual rămas
+        _renderer.Zoom = 1;
         UpdateNavigation();
-    }
-
-    private void OpenExternal(object? sender, EventArgs e)
-    {
-        if (EngineRegistry.Open(_path, EngineRegistry.KindPdf))
-        {
-            MessageBox.Show("PDF-ul a fost deschis în motorul extern.", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
-        else
-        {
-            MessageBox.Show(
-                EngineRegistry.LastError ?? "Motorul extern nu a putut fi pornit.",
-                "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
     }
 
     private void UpdateNavigation()
     {
         if (_document.PageCount == 0) return;
         var page = Math.Clamp(_renderer.Page, 0, _document.PageCount - 1);
-        _pageLabel.Text = $"Pagina {page + 1} din {_document.PageCount}";
+        _pageLabel.Text = $"Page {page + 1} of {_document.PageCount}";
         _prevButton.Enabled = page > 0;
         _nextButton.Enabled = page < _document.PageCount - 1;
     }
 
-    private static Button MakeToolButton(string text) => new()
+    private static Button MakeToolButton(string text)
     {
-        Text = text,
-        Dock = DockStyle.Fill,
-        BackColor = Color.FromArgb(42, 86, 150),
-        ForeColor = Color.White,
-        FlatStyle = FlatStyle.Flat,
-        Font = new Font("Segoe UI", 9.5F),
-        Margin = new Padding(2),
-    };
+        var button = UiTheme.Button(text);
+        button.Dock = DockStyle.Fill;
+        button.Font = new Font("Segoe UI", 9.5F);
+        button.Margin = new Padding(2);
+        return button;
+    }
 
-    /// <summary>Mesaj prietenos în română pentru o eroare Pdfium (folosit de MainForm).</summary>
+    /// <summary>Friendly English message for a Pdfium error (used by MainForm).</summary>
     public static string FriendlyMessage(PdfException ex) => ex.Error switch
     {
-        PdfError.CannotOpenFile => "PDF-ul nu a putut fi deschis (fișier inexistent, acces refuzat sau fișier corupt).",
-        PdfError.InvalidFormat => "PDF-ul nu este în format valid.",
-        PdfError.PasswordProtected => "PDF-ul este protejat cu parolă.",
-        PdfError.UnsupportedSecurityScheme => "PDF-ul folosește un sistem de securitate care nu este suportat.",
-        PdfError.PageNotFound => "Pagina cerută nu există în PDF.",
-        _ => "PDF-ul nu a putut fi deschis.",
+        PdfError.CannotOpenFile => "Could not open the PDF (missing file, access denied or corrupt file).",
+        PdfError.InvalidFormat => "The file is not a valid PDF.",
+        PdfError.PasswordProtected => "The PDF is password protected.",
+        PdfError.UnsupportedSecurityScheme => "The PDF uses an unsupported security scheme.",
+        PdfError.PageNotFound => "The requested page does not exist in the PDF.",
+        _ => "Could not open the PDF.",
     };
 
     protected override void Dispose(bool disposing)
@@ -201,7 +181,7 @@ public sealed class PdfViewerForm : Form
         base.Dispose(disposing);
     }
 
-    /// <summary>Dialog simplu pentru parola PDF, în tema întunecată a aplicației.</summary>
+    /// <summary>Simple password prompt for protected PDFs.</summary>
     private sealed class PasswordDialog : Form
     {
         private readonly TextBox _box = new()
@@ -209,23 +189,23 @@ public sealed class PdfViewerForm : Form
             Dock = DockStyle.Fill,
             UseSystemPasswordChar = true,
             Font = new Font("Segoe UI", 11F),
-            BackColor = Color.FromArgb(20, 32, 52),
-            ForeColor = Color.White,
+            BackColor = UiTheme.Surface,
+            ForeColor = UiTheme.Text,
         };
 
         public string Password => _box.Text;
 
         public PasswordDialog()
         {
-            Text = "Parolă PDF";
+            Text = "PDF password";
             Width = 440;
             Height = 190;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = Color.FromArgb(12, 22, 38);
-            ForeColor = Color.White;
+            BackColor = UiTheme.Canvas;
+            ForeColor = UiTheme.Text;
             Font = new Font("Segoe UI", 10F);
 
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 3 };
@@ -236,16 +216,16 @@ public sealed class PdfViewerForm : Form
 
             root.Controls.Add(new Label
             {
-                Text = "Acest PDF este protejat cu parolă. Introdu parola:",
+                Text = "This PDF is password protected. Enter the password:",
                 Dock = DockStyle.Fill,
-                ForeColor = Color.FromArgb(205, 220, 235)
+                ForeColor = UiTheme.Text
             }, 0, 0);
             root.Controls.Add(_box, 0, 1);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft };
             root.Controls.Add(buttons, 0, 2);
-            var ok = MakeDialogButton("Deschide");
-            var cancel = MakeDialogButton("Anulează");
+            var ok = MakeDialogButton("Open");
+            var cancel = MakeDialogButton("Cancel");
             ok.Click += (_, _) => DialogResult = DialogResult.OK;
             cancel.Click += (_, _) => DialogResult = DialogResult.Cancel;
             buttons.Controls.Add(ok);
@@ -256,15 +236,11 @@ public sealed class PdfViewerForm : Form
             Shown += (_, _) => _box.Focus();
         }
 
-        private static Button MakeDialogButton(string text) => new()
+        private static Button MakeDialogButton(string text)
         {
-            Text = text,
-            AutoSize = true,
-            BackColor = Color.FromArgb(42, 86, 150),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Padding = new Padding(12, 7, 12, 7),
-            Margin = new Padding(4),
-        };
+            var button = UiTheme.Button(text);
+            button.AutoSize = true;
+            return button;
+        }
     }
 }

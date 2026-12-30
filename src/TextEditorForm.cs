@@ -3,9 +3,7 @@ using System.Text;
 namespace Synbai.Office;
 
 /// <summary>
-/// Editor de text integrat pentru fișiere TXT, CSV și RTF — le deschide și
-/// salvează fără niciun motor de birou extern instalat. Fișierele CSV pot fi
-/// afișate și editate și ca tabel (comutarea „Tabel”/„Text”).
+/// Built-in editor for TXT, CSV and RTF files. CSV files can also be edited as a table.
 /// </summary>
 public sealed class TextEditorForm : Form
 {
@@ -22,12 +20,12 @@ public sealed class TextEditorForm : Form
     private FindDialog? _findDialog;
     private Button? _gridToggleButton;
 
-    /// <summary>true dacă utilizatorul a salvat fișierul din acest editor (folosit de MainForm).</summary>
+    /// <summary>True when the user saved the file from this editor.</summary>
     public bool WasSaved { get; private set; }
 
-    private static readonly Color Bg = Color.FromArgb(12, 22, 38);
-    private static readonly Color EditorBg = Color.FromArgb(20, 32, 52);
-    private static readonly Color ToolbarBg = Color.FromArgb(16, 26, 44);
+    private static readonly Color Bg = UiTheme.Canvas;
+    private static readonly Color EditorBg = UiTheme.Surface;
+    private static readonly Color ToolbarBg = UiTheme.Surface;
 
     private readonly TextBox _textBox = new()
     {
@@ -39,7 +37,7 @@ public sealed class TextEditorForm : Form
         AcceptsTab = true,
         Font = new Font("Consolas", 10.5F),
         BackColor = EditorBg,
-        ForeColor = Color.White,
+        ForeColor = UiTheme.Text,
         BorderStyle = BorderStyle.None,
     };
 
@@ -48,7 +46,7 @@ public sealed class TextEditorForm : Form
         Dock = DockStyle.Fill,
         Font = new Font("Segoe UI", 10.5F),
         BackColor = EditorBg,
-        ForeColor = Color.White,
+        ForeColor = UiTheme.Text,
         BorderStyle = BorderStyle.None,
     };
 
@@ -62,12 +60,18 @@ public sealed class TextEditorForm : Form
         ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
         AutoGenerateColumns = false,
         BackgroundColor = EditorBg,
+        ForeColor = UiTheme.Text,
+        GridColor = UiTheme.Border,
+        EnableHeadersVisualStyles = false,
+        ColumnHeadersDefaultCellStyle = new DataGridViewCellStyle { BackColor = UiTheme.Secondary, ForeColor = UiTheme.Text, SelectionBackColor = UiTheme.AccentLight, SelectionForeColor = UiTheme.Text },
+        DefaultCellStyle = new DataGridViewCellStyle { BackColor = UiTheme.Surface, ForeColor = UiTheme.Text, SelectionBackColor = UiTheme.AccentLight, SelectionForeColor = UiTheme.Text },
+        AlternatingRowsDefaultCellStyle = new DataGridViewCellStyle { BackColor = Color.FromArgb(249, 250, 252), ForeColor = UiTheme.Text, SelectionBackColor = UiTheme.AccentLight, SelectionForeColor = UiTheme.Text },
     };
 
     private readonly Label _statusLabel = new()
     {
         AutoSize = true,
-        ForeColor = Color.FromArgb(190, 210, 230),
+        ForeColor = UiTheme.Muted,
         Font = new Font("Segoe UI", 9.5F),
     };
 
@@ -82,7 +86,7 @@ public sealed class TextEditorForm : Form
         MinimumSize = new Size(640, 420);
         StartPosition = FormStartPosition.CenterParent;
         BackColor = Bg;
-        ForeColor = Color.White;
+        ForeColor = UiTheme.Text;
         Font = new Font("Segoe UI", 10F);
 
         BuildUi();
@@ -124,7 +128,7 @@ public sealed class TextEditorForm : Form
     private static bool IsCsv(string path) =>
         Path.GetExtension(path).Equals(".csv", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Detectează encodingul și sfârșitul de linie al unui fișier text.</summary>
+    /// <summary>Detects a text file's encoding and line ending.</summary>
     private static (string text, Encoding encoding, string eol) DetectText(byte[] bytes)
     {
         var body = StripBom(bytes, out var bomEncoding);
@@ -176,7 +180,7 @@ public sealed class TextEditorForm : Form
         return bytes;
     }
 
-    /// <summary>Detectează delimitatorul CSV din prima linie (virgulă, punct și virgulă sau tab).</summary>
+    /// <summary>Detects the CSV delimiter from the first line.</summary>
     private static char DetectDelimiter(string text)
     {
         var firstLine = text.Split('\n')[0].TrimEnd('\r');
@@ -206,36 +210,27 @@ public sealed class TextEditorForm : Form
             WrapContents = false,
         };
 
-        toolbar.Controls.Add(MakeToolButton("Deschide", () => OpenFile()));
-        toolbar.Controls.Add(MakeToolButton("Salvează", () => Save()));
-        toolbar.Controls.Add(MakeToolButton("Salvează ca…", () => SaveAs()));
+        toolbar.Controls.Add(MakeToolButton("Open", () => OpenFile()));
+        toolbar.Controls.Add(MakeToolButton("Save", () => Save()));
+        toolbar.Controls.Add(MakeToolButton("Save as…", () => SaveAs()));
         toolbar.Controls.Add(new Label { Text = "  " });
-        toolbar.Controls.Add(MakeToolButton("Caută / Înlocuiește", () => ShowFindDialog(null, EventArgs.Empty)));
-        toolbar.Controls.Add(MakeToolButton("Deschide în motor", () => OpenInEngine()));
-        _gridToggleButton = new Button
-        {
-            Text = "Tabel",
-            BackColor = Color.FromArgb(42, 86, 150),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5F),
-            Width = 90,
-            Height = 30,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 6, 0),
-            Visible = !_isRtf,
-        };
-        _gridToggleButton.FlatAppearance.BorderSize = 0;
+        toolbar.Controls.Add(MakeToolButton("Find and replace", () => ShowFindDialog(null, EventArgs.Empty)));
+        toolbar.Controls.Add(MakeToolButton("Convert…", () => ConvertCurrent()));
+        _gridToggleButton = UiTheme.Button("Table view");
+        _gridToggleButton.Width = 100;
+        _gridToggleButton.Height = 34;
+        _gridToggleButton.Margin = new Padding(0, 0, 6, 0);
+        _gridToggleButton.Visible = !_isRtf;
         _gridToggleButton.Click += ToggleGrid;
         toolbar.Controls.Add(_gridToggleButton);
 
-        // panelul central (Fill) se adaugă primul, ca să nu acopere bara de instrumente
-        var center = new Panel { Dock = DockStyle.Fill };
+        var center = new Panel { Dock = DockStyle.Fill, BackColor = UiTheme.Surface, Padding = new Padding(10) };
         Controls.Add(center);
 
         Controls.Add(toolbar);
 
-        var statusStrip = new Panel { Dock = DockStyle.Bottom, Height = 28, BackColor = ToolbarBg };
+        var statusStrip = new Panel { Dock = DockStyle.Bottom, Height = 30, BackColor = ToolbarBg };
+        statusStrip.Paint += (_, e) => { using var pen = new Pen(UiTheme.Border); e.Graphics.DrawLine(pen, 0, 0, statusStrip.Width, 0); };
         statusStrip.Controls.Add(_statusLabel);
         _statusLabel.Location = new Point(10, 6);
         Controls.Add(statusStrip);
@@ -253,19 +248,11 @@ public sealed class TextEditorForm : Form
 
     private static Button MakeToolButton(string text, Action onClick)
     {
-        var b = new Button
-        {
-            Text = text,
-            BackColor = Color.FromArgb(42, 86, 150),
-            ForeColor = Color.White,
-            FlatStyle = FlatStyle.Flat,
-            Font = new Font("Segoe UI", 9.5F),
-            Width = 110,
-            Height = 30,
-            Cursor = Cursors.Hand,
-            Margin = new Padding(0, 0, 6, 0),
-        };
-        b.FlatAppearance.BorderSize = 0;
+        var b = UiTheme.Button(text);
+        b.Font = new Font("Segoe UI", 9.5F);
+        b.Width = 124;
+        b.Height = 34;
+        b.Margin = new Padding(0, 0, 6, 0);
         b.Click += (_, _) => onClick();
         return b;
     }
@@ -296,24 +283,26 @@ public sealed class TextEditorForm : Form
         if (_gridMode)
         {
             _gridMode = false;
+            if (_gridToggleButton is not null) _gridToggleButton.Text = "Table view";
             SyncGridToText();
             SetActiveEditor(_textBox);
             return;
         }
         if (!IsCsv(_path))
         {
-            MessageBox.Show(this, "Modul tabel există doar pentru fișiere CSV.", "Tabel",
+            MessageBox.Show(this, "Table view is available only for CSV files.", "Table view",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         if (TryBuildGrid())
         {
             _gridMode = true;
+            if (_gridToggleButton is not null) _gridToggleButton.Text = "Text view";
             SetActiveEditor(_grid);
         }
         else
         {
-            MessageBox.Show(this, "Nu am putut construi tabelul din conținutul CSV.", "Tabel",
+            MessageBox.Show(this, "Could not build a table from the CSV content.", "Table view",
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -321,6 +310,7 @@ public sealed class TextEditorForm : Form
     private void SwitchToGrid()
     {
         _gridMode = true;
+        if (_gridToggleButton is not null) _gridToggleButton.Text = "Text view";
         SetActiveEditor(_grid);
     }
 
@@ -368,13 +358,13 @@ public sealed class TextEditorForm : Form
     {
         if (_isRtf)
         {
-            _statusLabel.Text = $"RTF · {CountLines()} linii";
+            _statusLabel.Text = $"RTF · {CountLines()} lines";
             return;
         }
         var enc = EncodingName(_encoding);
         _statusLabel.Text = IsCsv(_path)
-            ? $"CSV · delimitator „{_delimiter}” · {enc} · {CountRows()} linii"
-            : $"{enc} · {CountLines()} linii";
+            ? $"CSV · delimiter '{_delimiter}' · {enc} · {CountRows()} rows"
+            : $"{enc} · {CountLines()} lines";
     }
 
     private static string EncodingName(Encoding encoding)
@@ -394,7 +384,7 @@ public sealed class TextEditorForm : Form
 
     // ─────────────────────────── CSV: tabel ───────────────────────────
 
-    /// <summary>Reconstruiește tabelul din textul CSV (detectează delimitatorul).</summary>
+    /// <summary>Builds the table from CSV text and detects its delimiter.</summary>
     private bool TryBuildGrid()
     {
         try
@@ -404,7 +394,7 @@ public sealed class TextEditorForm : Form
             var headers = ParseCsvLine(text.Split('\n')[0], _delimiter);
             _grid.Columns.Clear();
             for (var i = 0; i < headers.Length; i++)
-                _grid.Columns.Add($"c{i}", $"Coloana {i + 1}");
+                _grid.Columns.Add($"c{i}", $"Column {i + 1}");
             // toate liniile intră ca rânduri (inclusiv prima), ca textul să fie recuperat identic
             foreach (var line in text.Split('\n'))
                 if (line.Length > 0)
@@ -418,7 +408,7 @@ public sealed class TextEditorForm : Form
         }
     }
 
-    /// <summary>Împacetează tabelul înapoi în text CSV (quoting minim: virgule, ghilimele, noapte).</summary>
+    /// <summary>Serializes the table back to CSV.</summary>
     private void SyncGridToText()
     {
         var lines = new List<string>();
@@ -508,8 +498,8 @@ public sealed class TextEditorForm : Form
         }
         catch (Exception ex)
         {
-            Program.Log("Salvare", ex);
-            MessageBox.Show(this, $"Nu am putut salva fișierul.\n{ex.Message}", "Salvare",
+            Program.Log("Save", ex);
+            MessageBox.Show(this, $"Could not save the file.\n{ex.Message}", "Save",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
             return false;
         }
@@ -519,29 +509,49 @@ public sealed class TextEditorForm : Form
     {
         using var dialog = new SaveFileDialog
         {
-            Title = "Salvează ca…",
+            Title = "Save as…",
             FileName = Path.GetFileName(_path),
-            Filter = FilterFor(_path),
+            Filter = "Word document (*.docx)|*.docx|PDF file (*.pdf)|*.pdf|Excel workbook (*.xlsx)|*.xlsx|CSV file (*.csv)|*.csv|Rich text (*.rtf)|*.rtf|Plain text (*.txt)|*.txt|HTML file (*.html)|*.html|All files (*.*)|*.*",
+            DefaultExt = Path.GetExtension(_path).TrimStart('.'),
+            AddExtension = true,
         };
         var dir = Path.GetDirectoryName(_path);
         if (dir is not null && Directory.Exists(dir)) dialog.InitialDirectory = dir;
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        SaveTo(dialog.FileName);
+        if (_gridMode) SyncGridToText();
+        var targetExt = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+        var currentExt = Path.GetExtension(_path).ToLowerInvariant();
+        try
+        {
+            if (targetExt == currentExt && (targetExt is ".txt" or ".csv" or ".rtf"))
+            {
+                SaveTo(dialog.FileName);
+                return;
+            }
+            var text = _isRtf ? _richTextBox.Text : _textBox.Text;
+            ConversionService.ConvertText(text, dialog.FileName);
+            _statusLabel.Text = $"Exported: {Path.GetFileName(dialog.FileName)}";
+            MessageBox.Show(this, $"Saved a converted copy to:\n{dialog.FileName}", "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, $"Could not save the converted file.\n{ex.Message}", "Save as", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private static string FilterFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
-        ".csv" => "Fișiere CSV (*.csv)|*.csv|Toate fișierele (*.*)|*.*",
-        ".rtf" => "Fișiere RTF (*.rtf)|*.rtf|Toate fișierele (*.*)|*.*",
-        _ => "Fișiere text (*.txt)|*.txt|Toate fișierele (*.*)|*.*",
+        ".csv" => "CSV files (*.csv)|*.csv|All files (*.*)|*.*",
+        ".rtf" => "RTF files (*.rtf)|*.rtf|All files (*.*)|*.*",
+        _ => "Text files (*.txt)|*.txt|All files (*.*)|*.*",
     };
 
     private void OpenFile()
     {
         using var dialog = new OpenFileDialog
         {
-            Title = "Deschide",
-            Filter = "Fișiere text, CSV, RTF (*.txt;*.csv;*.rtf)|*.txt;*.csv;*.rtf|Toate fișierele (*.*)|*.*",
+            Title = "Open",
+            Filter = "Text, CSV and RTF files (*.txt;*.csv;*.rtf)|*.txt;*.csv;*.rtf|All files (*.*)|*.*",
         };
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         OpenNew(dialog.FileName);
@@ -564,19 +574,16 @@ public sealed class TextEditorForm : Form
         }
         catch (Exception ex)
         {
-            Program.Log("Deschidere", ex);
-            MessageBox.Show(this, $"Nu am putut deschide fișierul.\n{ex.Message}", "Deschidere",
+            Program.Log("Open", ex);
+            MessageBox.Show(this, $"Could not open the file.\n{ex.Message}", "Open",
                 MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
     }
 
-    private void OpenInEngine()
+    private void ConvertCurrent()
     {
-        if (!EngineRegistry.Open(_path, EngineRegistry.KindOffice))
-            MessageBox.Show(this,
-                "Nu am găsit un motor de birou care să deschină acest fișier.\n" +
-                (EngineRegistry.LastError ?? "Adaugă un motor în folderul engines\\office."),
-                "Motor extern", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        if (_dirty && !Save()) return;
+        ConvertForm.ShowForFile(this, _path);
     }
 
     // ─────────────────────────── Căutare / Înlocuire ───────────────────────────
@@ -586,8 +593,8 @@ public sealed class TextEditorForm : Form
         if (_gridMode)
         {
             MessageBox.Show(this,
-                "Căutarea funcționează doar în modul „Text”. Comută pe „Text” (butonul „Tabel”) mai întâi.",
-                "Căutare", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                "Search is available in text mode. Switch from Table view to Text view first.",
+                "Find and replace", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
         _findDialog ??= new FindDialog(this);
@@ -649,8 +656,8 @@ public sealed class TextEditorForm : Form
         if (_dirty)
         {
             var answer = MessageBox.Show(this,
-                "Fișierul are modificări nesalvate. Vrei să le salvezi înainte de închidere?",
-                "Modificări nesalvate", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+                "This file has unsaved changes. Save them before closing?",
+                "Unsaved changes", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (answer == DialogResult.Cancel) { e.Cancel = true; return; }
             if (answer == DialogResult.Yes && !Save()) { e.Cancel = true; return; }
         }
@@ -658,7 +665,7 @@ public sealed class TextEditorForm : Form
         base.OnFormClosing(e);
     }
 
-    /// <summary>Dialog modest de căutare/înlocuire, atașat editorului.</summary>
+    /// <summary>Find and replace dialog owned by the editor.</summary>
     private sealed class FindDialog : Form
     {
         private readonly TextEditorForm _owner;
@@ -667,21 +674,21 @@ public sealed class TextEditorForm : Form
         private readonly Label _resultLabel = new()
         {
             AutoSize = true,
-            ForeColor = Color.FromArgb(190, 210, 230),
+            ForeColor = UiTheme.Muted,
             Font = new Font("Segoe UI", 9F),
         };
 
         public FindDialog(TextEditorForm owner)
         {
             _owner = owner;
-            Text = "Caută / Înlocuiește";
+            Text = "Find and replace";
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            BackColor = Color.FromArgb(12, 22, 38);
-            ForeColor = Color.White;
+            BackColor = UiTheme.Canvas;
+            ForeColor = UiTheme.Text;
             Font = new Font("Segoe UI", 9.5F);
             ClientSize = new Size(420, 190);
 
@@ -699,28 +706,29 @@ public sealed class TextEditorForm : Form
             panel.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
             panel.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
-            panel.Controls.Add(new Label { Text = "Caută:", TextAlign = ContentAlignment.MiddleLeft }, 0, 0);
+            panel.BackColor = UiTheme.Canvas;
+            panel.Controls.Add(new Label { Text = "Find:", TextAlign = ContentAlignment.MiddleLeft, ForeColor = UiTheme.Text }, 0, 0);
             panel.Controls.Add(_findBox, 1, 0);
-            panel.Controls.Add(new Label { Text = "Înlocuiește:", TextAlign = ContentAlignment.MiddleLeft }, 0, 1);
+            panel.Controls.Add(new Label { Text = "Replace:", TextAlign = ContentAlignment.MiddleLeft, ForeColor = UiTheme.Text }, 0, 1);
             panel.Controls.Add(_replaceBox, 1, 1);
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.LeftToRight };
-            buttons.Controls.Add(MakeButton("Următoarea", (_, _) =>
+            buttons.Controls.Add(MakeButton("Find next", (_, _) =>
             {
                 var found = _owner.FindNext(_findBox.Text);
-                _resultLabel.Text = found ? "Găsit." : "Nu există apariții mai mult.";
+                _resultLabel.Text = found ? "Found." : "No more matches.";
             }));
-            buttons.Controls.Add(MakeButton("Înlocuiește", (_, _) =>
+            buttons.Controls.Add(MakeButton("Replace", (_, _) =>
             {
                 if (_owner.FindNext(_findBox.Text)) _owner.ReplaceCurrent(_replaceBox.Text);
-                else _resultLabel.Text = "Nu există apariții mai mult.";
+                else _resultLabel.Text = "No more matches.";
             }));
-            buttons.Controls.Add(MakeButton("Înlocuiește tot", (_, _) =>
+            buttons.Controls.Add(MakeButton("Replace all", (_, _) =>
             {
                 var n = _owner.ReplaceAll(_findBox.Text, _replaceBox.Text);
-                _resultLabel.Text = n > 0 ? $"{n} înlocuiri." : "Nu există apariții.";
+                _resultLabel.Text = n > 0 ? $"{n} replacement(s)." : "No matches found.";
             }));
-            buttons.Controls.Add(MakeButton("Închide", (_, _) => Close()));
+            buttons.Controls.Add(MakeButton("Close", (_, _) => Close()));
             panel.Controls.Add(buttons, 0, 2);
             panel.SetColumnSpan(buttons, 2);
             panel.Controls.Add(_resultLabel, 0, 3);
@@ -733,17 +741,10 @@ public sealed class TextEditorForm : Form
 
         private static Button MakeButton(string text, EventHandler onClick)
         {
-            var b = new Button
-            {
-                Text = text,
-                BackColor = Color.FromArgb(42, 86, 150),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Width = 100,
-                Height = 28,
-                Margin = new Padding(0, 0, 6, 0),
-            };
-            b.FlatAppearance.BorderSize = 0;
+            var b = UiTheme.Button(text);
+            b.Width = 108;
+            b.Height = 34;
+            b.Margin = new Padding(0, 0, 6, 0);
             b.Click += onClick;
             return b;
         }
@@ -751,7 +752,7 @@ public sealed class TextEditorForm : Form
         private void OnFindNext()
         {
             var found = _owner.FindNext(_findBox.Text);
-            _resultLabel.Text = found ? "Găsit." : "Nu există apariții mai mult.";
+            _resultLabel.Text = found ? "Found." : "No more matches.";
         }
     }
 }

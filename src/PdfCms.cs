@@ -26,8 +26,10 @@ internal static class PdfCms
     public static byte[] Build(byte[] contentHash, X509Certificate2 certificate, RSA rsa, DateTimeOffset signingTime)
     {
         byte[] attrsDer = BuildAttributes(contentHash, signingTime);
-        byte[] attrsHash = SHA256.HashData(attrsDer);
-        byte[] signature = rsa.SignData(attrsHash, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        // CMS signs the complete DER SET OF SignedAttributes. SignData performs
+        // the one required SHA-256 operation; signing a pre-hashed value here
+        // would hash it a second time and produce an invalid CMS signature.
+        byte[] signature = rsa.SignData(attrsDer, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         byte[] signerInfo = BuildSignerInfo(certificate, signature, attrsDer);
         byte[] signedData = BuildSignedData(signerInfo, certificate);
         return BuildContentInfo(signedData);
@@ -35,8 +37,7 @@ internal static class PdfCms
 
     // ── Construire (RFC 5652) ──
 
-    /// <summary>Conținutul câmpului [0] IMPLICIT = SEQUENCE-urile de Attribute lipite
-    /// (order canonical după OID: contentType &lt; messageDigest &lt; signingTime).</summary>
+    /// <summary>DER SET OF SignedAttributes, canonically sorted as required by DER.</summary>
     private static byte[] BuildAttributes(byte[] contentHash, DateTimeOffset signingTime)
     {
         var attrs = new List<byte[]>
@@ -45,9 +46,8 @@ internal static class PdfCms
             Sequence(Oid(OidMessageDigest), SetOf(OctetString(contentHash))),
             Sequence(Oid(OidSigningTime), SetOf(UtcTime(signingTime))),
         };
-        var content = new List<byte>();
-        foreach (var a in attrs) content.AddRange(a);
-        return content.ToArray();
+        var ordered = attrs.OrderBy(a => Convert.ToHexString(a), StringComparer.Ordinal).ToArray();
+        return SetOf(ordered);
     }
 
     private static byte[] BuildSignerInfo(X509Certificate2 cert, byte[] signature, byte[] attrsDer)
@@ -68,7 +68,9 @@ internal static class PdfCms
         result.Add(Sequence(issuerTlv, serialTlv));
 
         result.Add(Sequence(Oid(OidSha256), Tlv(0x05, Array.Empty<byte>())));
-        result.Add(Tlv(0xA0, attrsDer));               // signedAttrs [0] IMPLICIT
+        AsnDecoder.ReadEncodedValue(attrsDer, AsnEncodingRules.DER,
+            out int attrsContentOffset, out int attrsContentLength, out _);
+        result.Add(Tlv(0xA0, attrsDer.AsSpan(attrsContentOffset, attrsContentLength).ToArray()));
         result.Add(Sequence(Oid(OidRsaEncryption), Tlv(0x05, Array.Empty<byte>())));
         result.Add(OctetString(signature));
         return Sequence(result.ToArray());
@@ -152,7 +154,7 @@ internal static class PdfCms
     private static byte[] UtcTime(DateTimeOffset dto)
     {
         string s = dto.ToUniversalTime().ToString("yyMMddHHmmssZ");
-        return OctetString(Encoding.ASCII.GetBytes(s));
+        return Tlv(0x17, Encoding.ASCII.GetBytes(s));
     }
 
     private static byte[] Sequence(params byte[][] elements)

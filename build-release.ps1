@@ -14,11 +14,11 @@
 
 .EXAMPLE
     .\build-release.ps1
-    .\build-release.ps1 -Version 0.2.0
+    .\build-release.ps1 -Version 0.2.1
     .\build-release.ps1 -WithInstaller   # încearcă și build-ul .iss (necesită Inno Setup)
 #>
 param(
-    [string]$Version = "0.1.0",
+    [string]$Version = "0.2.1",
     [switch]$WithInstaller,
     [switch]$SkipBuild
 )
@@ -26,11 +26,19 @@ param(
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
+$dotnetCommand = Get-Command dotnet.exe -ErrorAction SilentlyContinue
+$dotnet = if ($dotnetCommand) { $dotnetCommand.Source } else { Join-Path $env:ProgramFiles "dotnet\dotnet.exe" }
+if (-not (Test-Path -LiteralPath $dotnet -PathType Leaf)) { throw "The .NET 10 SDK was not found." }
+
+# --- 0. Signing regression suite --------------------------------------------
+Write-Host "==> Verificări de semnare PDF" -ForegroundColor Cyan
+& $dotnet run --project "tests\SigningSelfTest\SigningSelfTest.csproj" -c Release
+if ($LASTEXITCODE -ne 0) { throw "Verificările de semnare PDF au eșuat (cod $LASTEXITCODE)." }
 
 # --- 1. Build & publish -----------------------------------------------------
 if (-not $SkipBuild) {
     Write-Host "==> dotnet publish (Release, win-x64, single-file)" -ForegroundColor Cyan
-    dotnet publish SynbaiOffice.csproj -c Release -r win-x64 --self-contained true `
+    & $dotnet publish SynbaiOffice.csproj -c Release -r win-x64 --self-contained true `
         -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:Version=$Version -p:PublishDir="$root\publish\"
     if ($LASTEXITCODE -ne 0) { throw "dotnet publish a eșuat (cod $LASTEXITCODE)." }
@@ -53,16 +61,6 @@ foreach ($asset in @("dictionaries", "logo", "stickers")) {
 if (Test-Path "assets\SpeechToText.ps1") {
     New-Item -ItemType Directory -Path (Join-Path $staging "assets") -Force | Out-Null
     Copy-Item "assets\SpeechToText.ps1" (Join-Path $staging "assets\SpeechToText.ps1")
-}
-
-# Motoare bundled (office|pdf|ocr) — doar dacă există binare în ele
-if (Test-Path "engines") {
-    foreach ($kind in @("office", "pdf", "ocr")) {
-        $src = Join-Path $root "engines\$kind"
-        if (Test-Path $src) {
-            Copy-Item $src (Join-Path $staging "engines\$kind") -Recurse -Force
-        }
-    }
 }
 
 $dictCount = (Get-ChildItem (Join-Path $staging "assets\dictionaries") -Directory).Count
@@ -92,7 +90,7 @@ if ($WithInstaller) {
     ) | Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($iscc) {
         Write-Host "==> Inno Setup: $iscc" -ForegroundColor Cyan
-        & $iscc SynbaiOffice.iss
+        & $iscc "/DMyAppVersion=$Version" SynbaiOffice.iss
         if ($LASTEXITCODE -ne 0) { throw "ISCC a eșuat (cod $LASTEXITCODE)." }
     } else {
         Write-Host "    Inno Setup nu este instalat — săriu build-ul .iss." -ForegroundColor Yellow

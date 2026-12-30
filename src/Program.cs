@@ -28,8 +28,8 @@ internal static class Program
         if (ex is null) return;
         Log(source, ex);
         MessageBox.Show(
-            "A apărut o eroare neașteptată. Detalii tehnice au fost salvate în log.\n" +
-            "Te rugăm să ne contactezi cu fișierul de log atașat, dacă este posibil.",
+            "An unexpected error occurred. Technical details were saved to a log file.\n" +
+            "Please contact support and attach the log file if possible.",
             "Synbai Office", MessageBoxButtons.OK, MessageBoxIcon.Error);
     }
 

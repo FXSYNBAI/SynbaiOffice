@@ -1,37 +1,40 @@
 using System.Net.Http.Json;
 using System.Text.RegularExpressions;
+using WeCantSpell.Hunspell;
 
 namespace Synbai.Office;
 
 /// <summary>Offline-first spelling/style helper and opt-in online translator.</summary>
 public sealed class LanguageStudioForm : Form
 {
-    private readonly TextBox _input = new() { Multiline = true, ScrollBars = ScrollBars.Both, Dock = DockStyle.Fill };
-    private readonly TextBox _output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, Dock = DockStyle.Fill };
-    private readonly ComboBox _source = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-    private readonly ComboBox _target = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150 };
-    private readonly Label _status = new() { AutoSize = true, ForeColor = Color.FromArgb(190, 210, 230) };
+    private readonly TextBox _input = new() { Multiline = true, ScrollBars = ScrollBars.Both, Dock = DockStyle.Fill, BackColor = UiTheme.Surface, ForeColor = UiTheme.Text };
+    private readonly TextBox _output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, Dock = DockStyle.Fill, BackColor = UiTheme.Surface, ForeColor = UiTheme.Text };
+    private readonly ComboBox _source = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, BackColor = UiTheme.Surface, ForeColor = UiTheme.Text };
+    private readonly ComboBox _target = new() { DropDownStyle = ComboBoxStyle.DropDownList, Width = 150, BackColor = UiTheme.Surface, ForeColor = UiTheme.Text };
+    private readonly Label _status = new() { AutoSize = true, ForeColor = UiTheme.Muted };
 
     public LanguageStudioForm()
     {
         Text = "Synbai Language Studio";
         Width = 1050; Height = 680; MinimumSize = new Size(800, 520);
-        BackColor = Color.FromArgb(12, 22, 38); ForeColor = Color.White; Font = new Font("Segoe UI", 10F);
+        BackColor = UiTheme.Canvas; ForeColor = UiTheme.Text; Font = new Font("Segoe UI", 10F);
         BuildUi();
     }
 
     private void BuildUi()
     {
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(22), ColumnCount = 1, RowCount = 5 };
+        root.BackColor = UiTheme.Canvas;
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 55)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 46));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50)); root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
         Controls.Add(root);
-        root.Controls.Add(new Label { Text = "Synbai Language Studio", Font = new Font("Segoe UI", 22F, FontStyle.Bold), ForeColor = Color.FromArgb(100, 220, 255), Dock = DockStyle.Fill }, 0, 0);
+        root.Controls.Add(new Label { Text = "Synbai Language Studio", Font = new Font("Segoe UI", 22F, FontStyle.Bold), ForeColor = UiTheme.Text, Dock = DockStyle.Fill }, 0, 0);
 
         var options = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        options.Controls.Add(new Label { Text = "From", AutoSize = true, Padding = new Padding(0, 8, 4, 0) });
+        options.BackColor = UiTheme.Canvas;
+        options.Controls.Add(new Label { Text = "From", AutoSize = true, Padding = new Padding(0, 8, 4, 0), ForeColor = UiTheme.Text });
         FillLanguages(_source); options.Controls.Add(_source);
-        options.Controls.Add(new Label { Text = "To", AutoSize = true, Padding = new Padding(14, 8, 4, 0) });
+        options.Controls.Add(new Label { Text = "To", AutoSize = true, Padding = new Padding(14, 8, 4, 0), ForeColor = UiTheme.Text });
         FillLanguages(_target); options.Controls.Add(_target);
         _source.SelectedItem = "Romanian (ro)"; _target.SelectedItem = "English (en)";
         root.Controls.Add(options, 0, 1);
@@ -40,62 +43,102 @@ public sealed class LanguageStudioForm : Form
         editors.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); editors.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
         editors.Controls.Add(_input, 0, 0); editors.Controls.Add(_output, 1, 0); root.Controls.Add(editors, 0, 2);
 
-        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true };
-        var check = MakeButton("Check spelling & style"); check.Click += (_, _) => CheckText(); buttons.Controls.Add(check);
-        var translate = MakeButton("Translate selected text"); translate.Click += async (_, _) => await TranslateAsync(); buttons.Controls.Add(translate);
-        var paste = MakeButton("Paste clipboard"); paste.Click += (_, _) => _input.Text = Clipboard.ContainsText() ? Clipboard.GetText() : ""; buttons.Controls.Add(paste);
+        editors.BackColor = UiTheme.Canvas;
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, BackColor = UiTheme.Canvas };
+        var check = MakeButton("Check spelling and style"); check.Click += (_, _) => CheckText(); buttons.Controls.Add(check);
+        var translate = MakeButton("Translate text online"); translate.Click += async (_, _) => await TranslateAsync(); buttons.Controls.Add(translate);
+        var paste = MakeButton("Paste from clipboard"); paste.Click += (_, _) => _input.Text = Clipboard.ContainsText() ? Clipboard.GetText() : ""; buttons.Controls.Add(paste);
         root.Controls.Add(buttons, 0, 3);
         root.Controls.Add(_status, 0, 4);
-        _status.Text = "Spellcheck local; traducerea online trimite textul către MyMemory API doar când apeși Translate.";
+        _status.Text = "Spellcheck runs locally for languages with a bundled dictionary. Online translation sends selected text only when you choose Translate.";
     }
 
-    private static Button MakeButton(string text) => new() { Text = text, AutoSize = true, BackColor = Color.FromArgb(42, 86, 150), ForeColor = Color.White, FlatStyle = FlatStyle.Flat, Padding = new Padding(10, 6, 10, 6), Margin = new Padding(4) };
+    private static Button MakeButton(string text) { var button = UiTheme.Button(text); button.AutoSize = true; return button; }
+
+    internal static readonly (string Label, string Code)[] SpellLanguages =
+    [
+        ("Arabic (ar)", "ar"), ("Azerbaijani (az-Latn-AZ)", "az_Latn_AZ"), ("Bengali (bn-BD)", "bn_BD"), ("Bulgarian (bg-BG)", "bg_BG"),
+        ("Catalan (ca-ES)", "ca_ES"), ("Czech (cs-CZ)", "cs_CZ"), ("Danish (da-DK)", "da_DK"),
+        ("German (de-DE)", "de_DE"), ("English (US) (en-US)", "en_US"), ("English (UK) (en-GB)", "en_GB"), ("Hindi (hi-IN)", "hi_IN"),
+        ("Spanish (es-ES)", "es_ES"), ("French (fr-FR)", "fr_FR"), ("Greek (el-GR)", "el_GR"),
+        ("Croatian (hr-HR)", "hr_HR"), ("Hungarian (hu-HU)", "hu_HU"), ("Indonesian (id-ID)", "id_ID"),
+        ("Italian (it-IT)", "it_IT"), ("Kazakh (kk-KZ)", "kk_KZ"), ("Korean (ko-KR)", "ko_KR"), ("Marathi (mr-IN)", "mr_IN"),
+        ("Lithuanian (lt-LT)", "lt_LT"), ("Latvian (lv-LV)", "lv_LV"), ("Dutch (nl-NL)", "nl_NL"),
+        ("Norwegian Bokmål (nb-NO)", "nb_NO"), ("Norwegian Nynorsk (nn-NO)", "nn_NO"), ("Polish (pl-PL)", "pl_PL"),
+        ("Portuguese (Brazil) (pt-BR)", "pt_BR"), ("Portuguese (Portugal) (pt-PT)", "pt_PT"), ("Swahili (sw-TZ)", "sw_TZ"),
+        ("Romanian (ro-RO)", "ro_RO"), ("Russian (ru-RU)", "ru_RU"), ("Slovak (sk-SK)", "sk_SK"),
+        ("Slovenian (sl-SI)", "sl_SI"), ("Serbian (Latin) (sr-Latn-RS)", "sr_Latn_RS"),
+        ("Serbian (Cyrillic) (sr-Cyrl-RS)", "sr_Cyrl_RS"), ("Swedish (sv-SE)", "sv_SE"),
+        ("Tamil (ta-IN)", "ta_IN"), ("Telugu (te-IN)", "te_IN"), ("Turkish (tr-TR)", "tr_TR"), ("Ukrainian (uk-UA)", "uk_UA"), ("Vietnamese (vi-VN)", "vi_VN"),
+    ];
+
+    private static readonly Dictionary<string, string> TranslationLanguages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Arabic"] = "ar", ["Bengali"] = "bn", ["Chinese"] = "zh", ["English"] = "en", ["French"] = "fr",
+        ["German"] = "de", ["Hindi"] = "hi", ["Indonesian"] = "id", ["Japanese"] = "ja", ["Korean"] = "ko",
+        ["Marathi"] = "mr", ["Portuguese"] = "pt", ["Romanian"] = "ro", ["Russian"] = "ru", ["Spanish"] = "es",
+        ["Swahili"] = "sw", ["Tamil"] = "ta", ["Telugu"] = "te", ["Turkish"] = "tr", ["Urdu"] = "ur", ["Vietnamese"] = "vi", ["Hausa"] = "ha",
+    };
 
     private static void FillLanguages(ComboBox box)
     {
-        foreach (var item in new[] { "Romanian (ro)", "English (en)", "French (fr)", "German (de)", "Spanish (es)", "Italian (it)", "Portuguese (pt)", "Dutch (nl)", "Polish (pl)", "Hungarian (hu)", "Czech (cs)", "Slovak (sk)", "Bulgarian (bg)", "Greek (el)", "Russian (ru)", "Ukrainian (uk)", "Turkish (tr)", "Arabic (ar)", "Chinese (zh)", "Japanese (ja)", "Korean (ko)", "Vietnamese (vi)", "Indonesian (id)", "Swedish (sv)", "Danish (da)", "Norwegian (no)" }) box.Items.Add(item);
+        box.Items.AddRange(SpellLanguages.Select(x => x.Label).Cast<object>().ToArray());
+        box.Items.AddRange(TranslationLanguages.Keys.Select(x => $"{x} (translation only)").Cast<object>().ToArray());
     }
 
     private void CheckText()
     {
-        var text = _input.Text; if (string.IsNullOrWhiteSpace(text)) { _output.Text = "Scrie sau lipește textul pentru verificare."; return; }
+        var text = _input.Text; if (string.IsNullOrWhiteSpace(text)) { _output.Text = "Enter or paste text to check."; return; }
         var findings = new List<string>();
-        if (Regex.IsMatch(text, @" {2,}")) findings.Add("Stil: există spații consecutive.");
-        if (Regex.IsMatch(text, @"\s+[,.!?;:]")) findings.Add("Punctuație: elimină spațiul înainte de semnul de punctuație.");
-        if (Regex.IsMatch(text, @"[,.!?;:](?!\s|$)")) findings.Add("Punctuație: adaugă spațiu după semnul de punctuație.");
-        if (text.Contains(" ??") || text.Contains(" !!")) findings.Add("Stil: evită semnele de întrebare/exclamare dublate în texte formale.");
+        if (Regex.IsMatch(text, @" {2,}")) findings.Add("Style: repeated spaces found.");
+        if (Regex.IsMatch(text, @"\s+[,.!?;:]")) findings.Add("Punctuation: remove the space before the punctuation mark.");
+        if (Regex.IsMatch(text, @"[,.!?;:](?!\s|$)")) findings.Add("Punctuation: add a space after the punctuation mark.");
+        if (text.Contains(" ??") || text.Contains(" !!")) findings.Add("Style: avoid repeated question or exclamation marks in formal writing.");
         var words = Regex.Matches(text.ToLowerInvariant(), @"[\p{L}]{3,}").Select(m => m.Value).Distinct().Take(80).ToList();
-        var dictionary = LoadDictionary(_source.SelectedItem?.ToString() ?? "Romanian (ro)");
-        if (dictionary.Count > 0) { var unknown = words.Where(w => !dictionary.Contains(w)).Take(12).ToList(); if (unknown.Count > 0) findings.Add("Posibile cuvinte necunoscute: " + string.Join(", ", unknown)); }
-        _output.Text = findings.Count == 0 ? "Nu am găsit probleme de bază în verificarea locală." : string.Join(Environment.NewLine, findings);
-        _status.Text = $"Verificare locală finalizată: {findings.Count} observații.";
-    }
-
-    private static HashSet<string> LoadDictionary(string language)
-    {
-        var code = language[(language.IndexOf('(') + 1)..].TrimEnd(')');
-        code = code switch { "ro" => "ro_RO", "en" => "en_US", "pt" => "pt_PT", "no" => "nb_NO", "zh" => "zh_CN", "ja" => "ja_JP", _ => code };
-        var path = AppResolver.DictionaryPath(code);
-        if (path is null) return [];
-        return File.ReadLines(path).Skip(1).Select(line => line.Split('/')[0].Trim().ToLowerInvariant()).Where(w => w.Length > 2).ToHashSet();
+        var selected = _source.SelectedItem?.ToString() ?? "Romanian (ro-RO)";
+        var languageCode = SpellLanguages.FirstOrDefault(x => x.Label == selected).Code;
+        var dictionary = string.IsNullOrEmpty(languageCode) ? null : AppResolver.LoadDictionary(languageCode);
+        if (dictionary is not null)
+        {
+            var unknown = words.Where(w => !dictionary.Check(w)).Take(12).ToList();
+            if (unknown.Count > 0)
+            {
+                var suggestions = unknown.Select(word =>
+                {
+                    var candidates = dictionary.Suggest(word).Take(3).ToArray();
+                    return candidates.Length == 0 ? word : word + " → " + string.Join(", ", candidates);
+                });
+                findings.Add("Possible spelling issues: " + string.Join("; ", suggestions));
+            }
+        }
+        else findings.Add("Local spellchecking is unavailable for this language. Select a language with a bundled Hunspell dictionary.");
+        _output.Text = findings.Count == 0 ? "No basic issues found in the local check." : string.Join(Environment.NewLine, findings);
+        _status.Text = $"Local check complete: {findings.Count} suggestion(s).";
     }
 
     private async Task TranslateAsync()
     {
-        var text = _input.Text.Trim(); if (text.Length == 0) { _output.Text = "Scrie sau lipește textul pentru traducere."; return; }
-        var from = Code(_source.SelectedItem?.ToString()); var to = Code(_target.SelectedItem?.ToString());
+        var text = _input.Text.Trim(); if (text.Length == 0) { _output.Text = "Enter or paste text to translate."; return; }
+        var from = TranslationCode(_source.SelectedItem?.ToString()); var to = TranslationCode(_target.SelectedItem?.ToString());
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
             var url = $"https://api.mymemory.translated.net/get?q={Uri.EscapeDataString(text[..Math.Min(text.Length, 4500)])}&langpair={from}|{to}";
             var result = await client.GetFromJsonAsync<MyMemoryResponse>(url);
-            _output.Text = result?.ResponseData?.TranslatedText ?? "Nu am primit un rezultat de traducere.";
-            _status.Text = "Traducere online finalizată; pentru documente confidențiale folosește verificarea locală sau un provider privat configurat ulterior.";
+            _output.Text = result?.ResponseData?.TranslatedText ?? "No translation result was returned.";
+            _status.Text = "Online translation complete. Avoid sending confidential text to a public translation service.";
         }
-        catch (Exception ex) { _output.Text = "Traducerea nu a reușit: " + ex.Message; }
+        catch (Exception ex) { _output.Text = "Translation failed: " + ex.Message; }
     }
 
-    private static string Code(string? value) => value is null ? "ro" : value[(value.IndexOf('(') + 1)..].TrimEnd(')');
+    private static string TranslationCode(string? value)
+    {
+        if (value is null) return "ro";
+        var languageName = value.Split(" (", StringSplitOptions.None)[0];
+        if (TranslationLanguages.TryGetValue(languageName, out var translationCode)) return translationCode;
+        var code = SpellLanguages.FirstOrDefault(x => x.Label == value).Code;
+        return string.IsNullOrEmpty(code) ? "ro" : code.Split('_')[0];
+    }
     private sealed record MyMemoryResponse(ResponseData? ResponseData);
     private sealed record ResponseData(string? TranslatedText);
 }

@@ -26,12 +26,12 @@ public sealed class PdfSigner
         _data = data;
         _cert = cert;
         _rsa = cert.GetRSAPrivateKey()
-            ?? throw new InvalidOperationException("Certificatul nu are cheie privată RSA.");
+            ?? throw new InvalidOperationException("The certificate does not have an RSA private key.");
         if (_rsa.KeySize <= 0)
             throw new InvalidOperationException(
-                "Cheia privată a certificatului „" + cert.Subject[..Math.Min(40, cert.Subject.Length)]
-                + "…” nu este accesibilă local (Key Storage Provider nedespărțit, ex. cheie în cloud)."
-                + " Alegeți un certificat cu cheie privată locală.");
+                "The private key for certificate '" + cert.Subject[..Math.Min(40, cert.Subject.Length)]
+                + "…' is not locally accessible (for example, the key is held by a cloud provider)."
+                + " Choose a certificate with a local private key.");
         _signingTime = DateTimeOffset.UtcNow;
         _parser = PdfParser.Parse(data);
     }
@@ -40,17 +40,18 @@ public sealed class PdfSigner
     public byte[] Sign(string name, string? reason)
     {
         if (_parser.IsEncrypted)
-            throw new PdfParseException("PDF-ul este protejat cu parolă — semnarea nu este suportată încă.");
+            throw new PdfParseException("Password-protected PDFs cannot be signed in the app yet.");
 
         var chain = _parser.PageChain();
         if (chain.Count == 0)
-            throw new PdfParseException("PDF-ul nu conține pagini.");
+            throw new PdfParseException("The PDF does not contain any pages.");
 
         // ── 1. Planificarea obiectelor ──
         int baseNum = Math.Max(_parser.MaxObjectNumber + 1, 1);
-        int sigNum = baseNum;
+        int fieldNum = baseNum;
         int widgetNum = baseNum + 1;
-        int? newFormNum = _parser.AcroFormRef is null ? baseNum + 2 : null;
+        int sigNum = baseNum + 2;
+        int? newFormNum = _parser.AcroFormRef is null ? baseNum + 3 : null;
 
         // Generațiile noi pentru obiectele rescrise (catalog, arborele paginilor, formular).
         var oldFormRef = _parser.AcroFormRef; // poate să lipsească → formul nou
@@ -74,7 +75,7 @@ public sealed class PdfSigner
         else if (oldFormRef is { } existingForm)
             catalog.Set("AcroForm", R(existingForm.Number, newGen[existingForm.Number]));
         else
-            throw new PdfParseException("Nu s-a putut stabili formularul de semnături.");
+            throw new PdfParseException("Could not locate the PDF signature form.");
         objects.Add((_parser.RootRef.Number,
                       newGen[_parser.RootRef.Number],
                       SerializeObject(_parser.RootRef.Number, newGen[_parser.RootRef.Number], catalog)));
@@ -84,7 +85,7 @@ public sealed class PdfSigner
         {
             var node = chain[i];
             var dict = Clone(_parser.GetDictionary(node.Number)
-                ?? throw new PdfParseException($"Nodul de pagini {node.Number} nu a putut fi citit."));
+                ?? throw new PdfParseException($"Could not read page tree node {node.Number}."));
             bool isTree = dict.GetName("Type") == "Pages";
 
             if (isTree && i + 1 < chain.Count)
@@ -113,8 +114,8 @@ public sealed class PdfSigner
         PdfDict formDict;
         if (newFormNum is { } formNum)
         {
-            formDict = new PdfDict();
-            formDict.Set("Fields", $"[{R(sigNum, 0)}]");
+            formDict = Clone(_parser.DirectAcroForm ?? new PdfDict());
+            formDict.Set("Fields", AppendField(formDict.GetRaw("Fields"), R(fieldNum, 0)));
             formDict.Set("SigFlags", "3");
             objects.Add((formNum, 0, SerializeObject(formNum, 0, formDict)));
         }
@@ -122,22 +123,30 @@ public sealed class PdfSigner
         {
             var existing = oldFormRef!.Value;
             formDict = Clone(_parser.GetDictionary(existing.Number)
-                ?? throw new PdfParseException("Formularul de semnături nu a putut fi citit."));
-            var fields = formDict.GetRaw("Fields");
-            formDict.Set("Fields", fields is null ? $"[{R(sigNum, 0)}]" : AppendToArray(fields, R(sigNum, 0)));
+                ?? throw new PdfParseException("Could not read the PDF signature form."));
+            formDict.Set("Fields", AppendField(formDict.GetRaw("Fields"), R(fieldNum, 0)));
             formDict.Set("SigFlags", "3");
             objects.Add((existing.Number, newGen[existing.Number],
                 SerializeObject(existing.Number, newGen[existing.Number], formDict)));
         }
+
+        // A signature field and its cryptographic signature dictionary are
+        // separate PDF objects. The field owns the widget and points to the
+        // signature value through /V.
+        var signatureField = new PdfDict();
+        signatureField.Set("FT", "/Sig");
+        signatureField.Set("T", Utf16Hex($"SynbaiOfficeSignature{sigNum}"));
+        signatureField.Set("V", R(sigNum, 0));
+        signatureField.Set("Kids", $"[{R(widgetNum, 0)}]");
+        objects.Add((fieldNum, 0, SerializeObject(fieldNum, 0, signatureField)));
 
         // ── 5. Interfața vizibilă (widget) pe ultima pagină ──
         var lastPage = chain[^1];
         var widget = new PdfDict();
         widget.Set("Type", "/Annot");
         widget.Set("Subtype", "/Widget");
-        widget.Set("FT", "/Sig");
         widget.Set("P", R(lastPage.Number, newGen[lastPage.Number]));
-        widget.Set("Parent", R(sigNum, 0));
+        widget.Set("Parent", R(fieldNum, 0));
         widget.Set("Rect", ComputeWidgetRect(_parser.GetDictionary(lastPage.Number)));
         if (!string.IsNullOrWhiteSpace(reason))
             widget.Set("Contents", Utf16Hex(reason));
@@ -160,7 +169,7 @@ public sealed class PdfSigner
 
         for (int it = 0; it < 12; it++)
         {
-            var sigDict = BuildSigDict(nameHex, mDate, byterangeText, new byte[contentsLen]);
+            var sigDict = BuildSigDict(nameHex, mDate, byterangeText, new byte[contentsLen], reason);
             string objText = SerializeObject(sigNum, 0, sigDict);
             var draftObjects = new List<(int Num, int Gen, string Text)>(objects) { (sigNum, 0, objText) };
             byte[] draft = Assemble(draftObjects);
@@ -188,13 +197,13 @@ public sealed class PdfSigner
             if (stable) break;
         }
         if (contentsLen == 0 || cms.Length != contentsLen)
-            throw new PdfParseException("Nu s-a putut construi un CMS stabil (dimensiunea nu a convergit).");
+            throw new PdfParseException("Could not build a stable CMS signature (the size did not converge).");
 
-        var finalSigDict = BuildSigDict(nameHex, mDate, byterangeText, cms);
+        var finalSigDict = BuildSigDict(nameHex, mDate, byterangeText, cms, reason);
         objects.Add((sigNum, 0, SerializeObject(sigNum, 0, finalSigDict)));
         byte[] result = Assemble(objects);
         if (result.Length != lastFileEnd)
-            throw new PdfParseException("Aranjamentul final al fișierului nu corespunde byte-range-ului semnat.");
+            throw new PdfParseException("The final file layout does not match the signed byte range.");
         return result;
     }
 
@@ -214,7 +223,7 @@ public sealed class PdfSigner
         => $"{number} {generation} obj\n{dict}\nendobj\n";
 
     /// <summary>Dicționarul de semnătură PAdES (filtre, dată, conținut CMS hex, byte range).</summary>
-    private static PdfDict BuildSigDict(string nameHex, string mDate, string byterangeText, byte[] cms)
+    private static PdfDict BuildSigDict(string nameHex, string mDate, string byterangeText, byte[] cms, string? reason)
     {
         var dict = new PdfDict();
         dict.Set("Type", "/Sig");
@@ -224,6 +233,7 @@ public sealed class PdfSigner
         dict.Set("Contents", HexString(cms));
         dict.Set("ByteRange", byterangeText);
         dict.Set("Name", nameHex); // numele semnatarului, UTF-16BE hex
+        if (!string.IsNullOrWhiteSpace(reason)) dict.Set("Reason", Utf16Hex(reason));
         return dict;
     }
 
@@ -277,6 +287,18 @@ public sealed class PdfSigner
         return $"[{t} {element}]";
     }
 
+    private string AppendField(string? rawFields, string fieldReference)
+    {
+        if (string.IsNullOrWhiteSpace(rawFields)) return $"[{fieldReference}]";
+        var value = PdfValue.FromRaw(rawFields);
+        if (value.Type == PdfValue.Kind.Ref)
+            rawFields = _parser.GetRawObject(value.Ref)
+                ?? throw new PdfParseException("Could not read the AcroForm fields array.");
+        if (!rawFields.TrimStart().StartsWith("[", StringComparison.Ordinal))
+            throw new PdfParseException("AcroForm /Fields is not a valid PDF array.");
+        return AppendToArray(rawFields, fieldReference);
+    }
+
     // ── Asamblarea fișierului final ──
 
     /// <summary>
@@ -315,7 +337,8 @@ public sealed class PdfSigner
         offset += Encoding.Latin1.GetByteCount(xrefText);
 
         var root = _parser.RootRef;
-        string trailer = $"trailer\n<< /Size {_parser.MaxObjectNumber + 4} /Root {root.Number} {root.Generation + 1} R /Prev {_parser.OldStartxrefOffset} >>\n";
+        int size = Math.Max(_parser.MaxObjectNumber, objects.Max(o => o.Num)) + 1;
+        string trailer = $"trailer\n<< /Size {size} /Root {root.Number} {root.Generation + 1} R /Prev {_parser.OldStartxrefOffset} >>\n";
         offset += Encoding.Latin1.GetByteCount(trailer);
         string tail = $"startxref\n{xrefStart}\n%%EOF\n";
         offset += Encoding.Latin1.GetByteCount(tail);
